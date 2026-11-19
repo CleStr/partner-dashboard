@@ -80,6 +80,8 @@ export interface RadarAxis {
   value: number | null;
   benchmark?: number | null;
   top10?: number | null;
+  /** Anker-Override für das Achsenlabel (Vorlage S. 4: linksbündig trotz linker Position). */
+  labelAnchor?: 'left' | 'right' | 'center';
 }
 
 export interface LegendItem {
@@ -212,11 +214,15 @@ export function drawKicker(ctx: PageContext, text: string, y = 74): number {
   });
 }
 
-/** Hauptüberschrift in Serif. */
+/**
+ * Hauptüberschrift in Serif. Die Glyphen-Box beginnt unabhängig von der
+ * Schriftgröße bei y=87.4 (3pt unter dem Kicker), damit Kicker und H1 nie
+ * überlappen; der y-Parameter wird daher ignoriert. Leading nach Vorlage.
+ */
 export function drawH1(
   ctx: PageContext,
   text: string,
-  y = 90,
+  _y = 90,
   size = 30,
 ): number {
   return drawText(ctx.page, text, {
@@ -224,9 +230,9 @@ export function drawH1(
     size,
     color: ctx.dark ? C.white : C.darkText,
     x: MARGIN,
-    y,
+    y: 87.4 + 0.287 * size,
     maxWidth: CONTENT_W,
-    leading: size * 1.12,
+    leading: size * (size >= 40 ? 1.136 : 1.067),
   });
 }
 
@@ -369,16 +375,28 @@ export interface VerticalIndexBarOptions {
   dark?: boolean;
 }
 
+export interface VerticalIndexBarResult {
+  /** Oberkante des Wert-Fills (Top-Left) oder null ohne Wert. */
+  fillTop: number | null;
+  /** y-Position der TOP-10-Markerlinie oder null. */
+  my10: number | null;
+  /** y-Position der TOP-100-Markerlinie oder null. */
+  my100: number | null;
+  /** Unterkante (Glyphen-Box) der untersten Marker-Beschriftung; ohne Marker: innerTop. */
+  lowestLabelBottom: number;
+}
+
 /**
  * Vertikale Balkengrafik mit Benchmark-Markern nach Vorlage S. 13:
  * Track-Rahmen (#bdb8b0), Track-Fill offWhite, Wert-Fill teal von unten,
  * 9 Ticks greenDark, gestrichelte TOP-10- und solide TOP-100-Markerlinie
- * mit Beschriftung rechts. Marker nur bei Wert ≠ null.
+ * mit Beschriftung rechts. Marker nur bei Wert ≠ null. Liegen beide Marker
+ * näher als 12pt beieinander, wird das untere Label nach unten versetzt.
  */
 export function drawVerticalIndexBar(
   ctx: PageContext,
   opts: VerticalIndexBarOptions,
-): void {
+): VerticalIndexBarResult {
   const {
     x,
     y,
@@ -414,9 +432,11 @@ export function drawVerticalIndexBar(
     color: dark ? C.white : C.offWhite,
   });
   // Wert-Fill von unten
+  let fillTop: number | null = null;
   if (value !== null) {
     const v = Math.min(100, Math.max(0, value));
     const fillH = (v / 100) * innerH;
+    fillTop = innerTop + innerH - fillH;
     ctx.page.drawRectangle({
       x: innerX,
       y: toNative(innerTop + innerH),
@@ -437,9 +457,25 @@ export function drawVerticalIndexBar(
     });
   }
   // Markerlinien + Beschriftung
-  const marker = (pct: number | null, color: RGB, dashed: boolean, label: string) => {
-    if (pct === null) return;
-    const my = innerTop + innerH - (Math.min(100, Math.max(0, pct)) / 100) * innerH;
+  const markerY = (pct: number) =>
+    innerTop + innerH - (Math.min(100, Math.max(0, pct)) / 100) * innerH;
+  const my10 = top10 !== null ? markerY(top10) : null;
+  const my100 = top100 !== null ? markerY(top100) : null;
+  let push10 = false;
+  let push100 = false;
+  if (my10 !== null && my100 !== null && Math.abs(my10 - my100) < 12) {
+    if (my10 > my100) push10 = true;
+    else push100 = true;
+  }
+  const labelBottoms: number[] = [];
+  const marker = (
+    my: number | null,
+    color: RGB,
+    dashed: boolean,
+    label: string,
+    pushDown: boolean,
+  ) => {
+    if (my === null) return;
     ctx.page.drawLine({
       start: { x: x - 6, y: toNative(my) },
       end: { x: x + width + 16, y: toNative(my) },
@@ -454,17 +490,22 @@ export function drawVerticalIndexBar(
       height: 3,
       color,
     });
+    const cursor = pushDown ? my + 9 : my - 6.1;
     drawText(ctx.page, label, {
       font: ctx.fonts.sansSemibold,
       size: 10,
       color: dark ? C.white : C.darkText,
       x: labelX,
-      y: my - 6.1,
+      y: cursor,
       maxWidth: 200,
     });
+    labelBottoms.push(cursor + 1.078 * 10);
   };
-  marker(top10, dark ? C.white : C.darkText, true, top10 !== null ? `TOP 10 · ${Math.round(top10)} %` : '');
-  marker(top100, dark ? C.goldLight : C.green, false, top100 !== null ? `TOP 100 · ${Math.round(top100)} %` : '');
+  marker(my10, dark ? C.white : C.darkText, true, top10 !== null ? `TOP 10 · ${Math.round(top10)} %` : '', push10);
+  marker(my100, dark ? C.goldLight : C.green, false, top100 !== null ? `TOP 100 · ${Math.round(top100)} %` : '', push100);
+  const lowestLabelBottom =
+    labelBottoms.length > 0 ? Math.max(...labelBottoms) : innerTop;
+  return { fillTop, my10, my100, lowestLabelBottom };
 }
 
 // --- Radar -------------------------------------------------------------------
@@ -599,8 +640,12 @@ export function drawRadar(ctx: PageContext, opts: RadarOptions): void {
     lines.forEach((line, li) => {
       const w = textWidth(line, ctx.fonts.sansSemibold, labelSize);
       const cosA = Math.cos(a);
+      const anchor = axes[i].labelAnchor;
       let x: number;
-      if (Math.abs(cosA) < 0.35) {
+      if (anchor === 'left' || anchor === 'right' || anchor === 'center') {
+        // per-Axis-Override (Vorlage S. 4: Bottom-Left-Label linksbündig am Anker)
+        x = anchor === 'left' ? lx : anchor === 'right' ? lx - w : lx - w / 2;
+      } else if (Math.abs(cosA) < 0.35) {
         // oben/unten: zentriert
         x = lx - w / 2;
       } else if (cosA > 0) {
@@ -611,7 +656,7 @@ export function drawRadar(ctx: PageContext, opts: RadarOptions): void {
         x = lx - w;
       }
       x = Math.max(MARGIN, Math.min(x, PAGE_W - MARGIN - w));
-      const lineH = labelSize * 1.1;
+      const lineH = labelSize * 1.45;
       const yTop = ly - labelSize / 2 - (lines.length - 1 - li) * lineH;
       drawText(ctx.page, line, {
         font: ctx.fonts.sansSemibold,

@@ -21,7 +21,7 @@ import {
   C, MARGIN, CONTENT_W, PAGE_W, toNative,
   embedFonts, newPage, drawKicker, drawH1, drawFooter, drawText,
   drawPowerBar, drawRadar, drawLegend, drawHintBox, drawLogo,
-  drawVerticalIndexBar,
+  drawVerticalIndexBar, textWidth,
   type PageContext, type RadarAxis, type LegendItem,
 } from './pdf';
 import {
@@ -174,31 +174,37 @@ async function pageCover(
   await drawLogo(ctx, assets?.top100Dark ?? null, MARGIN, 57, 40, 40);
   await drawLogo(ctx, assets?.iaoDark ?? null, PAGE_W - MARGIN - 103, 57, 103, 28);
 
-  // Titelblock mittig
+  // Titelblock unten links (Vorlage S. 1: Titel 44pt Serif weiß, Firma 19pt goldLight).
+  // Auto-Fit: ab 44pt in 1pt-Schritten verkleinern, bis der Titel einzeilig in
+  // die Inhaltsbreite passt (unsere Serif ist breiter als Macklin).
+  let titleSize = 44;
+  while (titleSize > 36 && textWidth(REPORT_TITLE, fonts.serifRegular, titleSize) > CONTENT_W) {
+    titleSize -= 1;
+  }
   drawText(page, REPORT_TITLE, {
-    font: fonts.sansBold, size: 13, color: C.goldLight, x: MARGIN, y: 460,
-    maxWidth: CONTENT_W, align: 'center',
+    font: fonts.serifRegular, size: titleSize, color: C.white, x: MARGIN, y: 585,
+    maxWidth: CONTENT_W,
   });
   drawText(page, name, {
-    font: fonts.serifRegular, size: 44, color: C.white, x: MARGIN, y: 400,
-    maxWidth: CONTENT_W, align: 'center',
+    font: fonts.serifRegular, size: 19, color: C.goldLight, x: MARGIN, y: 665.75,
+    maxWidth: CONTENT_W,
   });
 
-  // Unterer Block
+  // Credits unten (Vorlage S. 1): links Institut, rechts Autoren (rechtsbündig)
   drawText(page, 'Wissenschaftlich geleitet vom', {
-    font: fonts.sansRegular, size: 9.5, color: C.gray, x: MARGIN, y: 210, align: 'center',
-  });
-  drawText(page, 'Fraunhofer-Institut für Arbeitswirtschaft und Organisation IAO', {
-    font: fonts.sansSemibold, size: 11, color: C.white, x: MARGIN, y: 192, align: 'center',
+    font: fonts.sansRegular, size: 8, color: C.white, x: MARGIN, y: 764,
   });
   drawText(page, 'Autorinnen und Autoren', {
-    font: fonts.sansRegular, size: 9.5, color: C.gray, x: MARGIN, y: 150, align: 'center',
+    font: fonts.sansRegular, size: 7, color: C.white, x: MARGIN, y: 764.75,
+    maxWidth: CONTENT_W, align: 'right',
   });
   drawText(page, 'Prof. Dr. habil. Katharina Hölzle', {
-    font: fonts.sansSemibold, size: 10, color: C.white, x: MARGIN, y: 132, align: 'center',
+    font: fonts.sansRegular, size: 7, color: C.white, x: MARGIN, y: 774.25,
+    maxWidth: CONTENT_W, align: 'right',
   });
   drawText(page, 'Dr. Christine Haller · Dr. Clemens Striebing', {
-    font: fonts.sansRegular, size: 10, color: C.white, x: MARGIN, y: 114, align: 'center',
+    font: fonts.sansRegular, size: 7, color: C.white, x: MARGIN, y: 783.75,
+    maxWidth: CONTENT_W, align: 'right',
   });
 }
 
@@ -252,7 +258,7 @@ async function pageForeword(
   // Intro-Absatz 12pt (Vorlage: 3 Zeilen, Leading 17, maxWidth ≈ 266)
   const intro =
     'Mit Ihrer Teilnahme an TOP 100 haben Sie sich einer der anspruchsvollsten Analysen der Innovationsfähigkeit im deutschen Mittelstand gestellt.';
-  drawText(ctx.page, intro, {
+  const endIntro = drawText(ctx.page, intro, {
     font: ctx.fonts.sansRegular, size: 12, color: C.darkText, x: MARGIN, y: 186,
     maxWidth: 266, leading: 17,
   });
@@ -263,17 +269,18 @@ async function pageForeword(
     'Die vorliegende Innovationsbilanz macht diese Auseinandersetzung sichtbar. Sie zeigt Ihnen auf wissenschaftlicher Grundlage, wo Ihr Unternehmen heute steht: in Ihrem Innovationsmanagement, bei Ihren Innovationskennzahlen und mit Ihrer wichtigsten Innovation der vergangenen Jahre. Der Vergleich mit den TOP 100 und den TOP 10 Ihrer Größenklasse macht Stärken greifbar und lenkt den Blick auf ungenutzte Potenziale.\n' +
     'Unser Ziel ist es, Ihnen nicht nur eine Bewertung, sondern konkrete Anhaltspunkte für die nächsten Schritte an die Hand zu geben. Nutzen Sie die Ergebnisse als Grundlage für den Dialog in Ihrem Team – denn Innovation ist kein Zufallsprodukt, sondern das Ergebnis systematischer Arbeit.\n' +
     'Ich wünsche Ihnen eine aufschlussreiche Lektüre und viel Erfolg auf Ihrem weiteren Weg.';
-  drawText(ctx.page, body, {
-    font: ctx.fonts.sansLight, size: 10.5, color: C.darkText, x: MARGIN, y: 246.6,
+  const bodyEnd = drawText(ctx.page, body, {
+    font: ctx.fonts.sansLight, size: 10.5, color: C.darkText, x: MARGIN, y: endIntro + 4,
     maxWidth: 272, leading: 15.5,
   });
 
-  // Signatur unten (Vorlage S. 3)
+  // Signatur unten (Vorlage S. 3): dynamisch nach Body-Ende, min. Vorlagenposition
+  const sigY = Math.max(538.1, bodyEnd + 8);
   drawText(ctx.page, 'Ihre', {
-    font: ctx.fonts.sansLight, size: 10.5, color: C.darkText, x: MARGIN, y: 538.1,
+    font: ctx.fonts.sansLight, size: 10.5, color: C.darkText, x: MARGIN, y: sigY,
   });
   drawText(ctx.page, 'Katharina Hölzle', {
-    font: ctx.fonts.sansBold, size: 8.5, color: C.darkText, x: MARGIN, y: 597.6,
+    font: ctx.fonts.sansBold, size: 8.5, color: C.darkText, x: MARGIN, y: sigY + 59.5,
   });
   drawFooter(ctx, 3, 'Vorwort', name);
 }
@@ -294,14 +301,18 @@ function pageSummary(ctx: PageContext, company: ScoredCompany, bench: ClassBench
 
   // Linke Spalte: Thermometer + Großzahl (Vorlage S. 4)
   const total = totalScore(company);
-  drawVerticalIndexBar(ctx, {
+  const bar = drawVerticalIndexBar(ctx, {
     x: 60.7, y: 212, width: 48, height: 300,
     value: total, top100: bench?.top100Mean ?? null, top10: bench?.top10Mean ?? null,
     labelX: 132.7,
   });
-  drawBigNumber(ctx, total, 132.7, 300, 64, C.gold);
+  // Großzahl an der Fill-Oberkante ausrichten, aber unterhalb der Marker-Labels halten
+  const numberCursor = bar.fillTop !== null
+    ? Math.min(Math.max(bar.fillTop - 46, bar.lowestLabelBottom + 6 + 18.4), 400)
+    : 252;
+  drawBigNumber(ctx, total, 132.7, numberCursor, 64, C.gold);
   drawText(ctx.page, 'Innovationsindex Ihres Unternehmens', {
-    font: ctx.fonts.sansSemibold, size: 10, color: C.gray, x: 132.7, y: 357.7,
+    font: ctx.fonts.sansSemibold, size: 10, color: C.gray, x: 132.7, y: numberCursor + 98.2,
   });
 
   // Rechte Spalte: Dreiecks-Radar (Vorlage S. 4: Zentrum (410,360), r=112)
@@ -310,7 +321,7 @@ function pageSummary(ctx: PageContext, company: ScoredCompany, bench: ClassBench
     cx: 410, cy: 360, radius: 112, labelSize: 10,
     axes: [
       { label: 'Innovationsmanagement', value: mods.m1, benchmark: bench?.m1Mean ?? null, top10: bench?.m1Top10 ?? null },
-      { label: 'TOP-Innovation', value: mods.m3, benchmark: bench?.m3Mean ?? null, top10: bench?.m3Top10 ?? null },
+      { label: 'TOP-Innovation', value: mods.m3, benchmark: bench?.m3Mean ?? null, top10: bench?.m3Top10 ?? null, labelAnchor: 'left' },
       { label: 'Innovationskennzahlen', value: mods.m2, benchmark: bench?.m2Mean ?? null, top10: bench?.m2Top10 ?? null },
     ],
   });
@@ -373,15 +384,15 @@ function pageTop100Numbers(ctx: PageContext, company: ScoredCompany): void {
   // Zahlen-Blöcke
   drawBigNumber(ctx, 1993, MARGIN, 400, 40, undefined, true);
   drawText(ctx.page, 'zeichnet seit', {
-    font: ctx.fonts.sansRegular, size: 9.5, color: C.gray, x: MARGIN, y: 440,
+    font: ctx.fonts.sansRegular, size: 9.5, color: C.gray, x: MARGIN, y: 448,
   });
   drawBigNumber(ctx, REPORT_YEAR, 220, 400, 40, undefined, true);
   drawText(ctx.page, 'TOP-Innovatoren', {
-    font: ctx.fonts.sansRegular, size: 9.5, color: C.gray, x: 220, y: 440,
+    font: ctx.fonts.sansRegular, size: 9.5, color: C.gray, x: 220, y: 448,
   });
   drawBigNumber(ctx, 4000, 400, 400, 40, undefined, true);
   drawText(ctx.page, 'kleine und mittelständische\nUnternehmen bereits analysiert.', {
-    font: ctx.fonts.sansRegular, size: 9.5, color: C.gray, x: 400, y: 440,
+    font: ctx.fonts.sansRegular, size: 9.5, color: C.gray, x: 400, y: 448,
   });
 
   drawFooter(ctx, 6, 'Management Summary', name);
@@ -412,7 +423,7 @@ function pageMethod(ctx: PageContext, company: ScoredCompany): void {
     'Das aktuelle Bewertungsverfahren der TOP 100-Innovationsanalyse© wurde vom Team des Fraunhofer IAO unter der Leitung von Prof. Dr. habil. Katharina Hölzle erarbeitet. Auf Basis des aktuellen Stands der internationalen Innovationsforschung, fortlaufender Untersuchungen und der Erfahrung vieler Jahre mit Innovationsfähigkeitsbewertung wird die Innovationsanalyse stetig weiterentwickelt.\n' +
     'Im Fokus der Analyse stehen drei Bereiche: Ihr Innovationsmanagement, Ihre Innovationskennzahlen und Ihre TOP-Innovation der letzten Jahre. Dieser Dreiklang liefert einen ganzheitlichen und umfassenden Überblick über das Innovationspotenzial Ihres Unternehmens. In die Analyse fließen insgesamt über 80 verschiedene Kennzahlen und Indikatoren ein.\n' +
     'Der Innovationserfolg des Unternehmens wird ganzheitlich in einem Innovationsindex für Innovationsfähigkeit dargestellt. Der Innovationsindex setzt sich aus drei unterschiedlich gewichteten Modulen zusammen.';
-  drawText(ctx.page, intro, {
+  const introEnd = drawText(ctx.page, intro, {
     font: ctx.fonts.sansRegular, size: 10, color: C.darkText, x: MARGIN, y: 180,
     maxWidth: CONTENT_W,
   });
@@ -426,16 +437,16 @@ function pageMethod(ctx: PageContext, company: ScoredCompany): void {
     ['TOP-Innovation',
       'Das Modul »TOP-Innovation« betrachtet die wichtigste Innovation Ihres Unternehmens aus den Jahren 2023 bis 2025. In die Analyse und Bewertung fließt ihre Wirksamkeit im Vergleich zu Innovationen anderer TOP 100-Teilnehmer ein.'],
   ];
-  let y = 400;
+  let y = introEnd + 30;
   for (const [title, text] of modules) {
     drawText(ctx.page, title, {
       font: ctx.fonts.sansSemibold, size: 10.5, color: C.darkText, x: MARGIN, y,
     });
     const end = drawText(ctx.page, text, {
-      font: ctx.fonts.sansRegular, size: 9.5, color: C.darkText, x: MARGIN, y: y - 16,
+      font: ctx.fonts.sansRegular, size: 9.5, color: C.darkText, x: MARGIN, y: y + 16,
       maxWidth: CONTENT_W,
     });
-    y = end - 28;
+    y = end + 24;
   }
   drawFooter(ctx, 8, 'Methodik der Innovationsanalyse', name);
 }
@@ -520,9 +531,9 @@ function pageIndexHero(ctx: PageContext, company: ScoredCompany, bench: ClassBen
     labelX: 486,
   });
 
-  drawBigNumber(ctx, totalScore(company), MARGIN, 250, 76);
+  drawBigNumber(ctx, totalScore(company), MARGIN, 226, 76);
   drawText(ctx.page, 'Innovationsindex Ihres Unternehmens', {
-    font: ctx.fonts.sansSemibold, size: 10, color: C.white, x: MARGIN, y: 318.5,
+    font: ctx.fonts.sansSemibold, size: 10, color: C.white, x: MARGIN, y: 344,
   });
 
   drawText(ctx.page, indexNarrative(nctx), {
@@ -550,17 +561,17 @@ function pageModules(ctx: PageContext, company: ScoredCompany, bench: ClassBench
       maxWidth: 150,
     });
     // Thermometer (Vorlage S. 11: Außen [x,252,44,320], Labels x = col.x+72)
-    drawVerticalIndexBar(ctx, {
+    const bar = drawVerticalIndexBar(ctx, {
       x: col.x + 6, y: 252, width: 44, height: 320,
       value: col.value, top100: col.top100, top10: col.top10,
       labelX: col.x + 72,
     });
-    // Großzahl: fillTop + 14 (fillTop = 568 − value/100·312)
-    const v = col.value === null ? null : Math.min(100, Math.max(0, col.value));
-    const fillTop = v === null ? null : 568 - (v / 100) * 312;
-    const bigY = fillTop === null ? 369.8 : fillTop + 14;
+    // Großzahl an der Fill-Oberkante ausrichten, unterhalb der Marker-Labels halten
+    const bigY = bar.fillTop !== null
+      ? Math.min(Math.max(bar.fillTop - 8.5, bar.lowestLabelBottom + 6 + 8.61), 540)
+      : 369.8;
     drawBigNumber(ctx, col.value, col.x + 72, bigY, 30, C.gold);
-    drawYourValueLabel(ctx, col.x + 72, bigY + 24.7);
+    drawYourValueLabel(ctx, col.x + 72, bigY + 39.7);
   }
   // Trennlinie (Vorlage S. 11: y=600)
   ctx.page.drawLine({
@@ -633,19 +644,22 @@ function pageGfDetail(
   // Vertikale Index-Bar links (Vorlage: Track 62.7/262 → 106.7/594)
   const value = gfValue(company, gf);
   const gfBench = gfBenchmark(bench, gf);
-  drawVerticalIndexBar(ctx, {
+  const bar = drawVerticalIndexBar(ctx, {
     x: 62.7, y: 262, width: 44, height: 332,
     value, top100: gfBench.top100, top10: gfBench.top10,
     labelX: 128.7,
   });
-  // Großzahl + „Ihr Wert" rechts neben der Bar (Vorlage S. 13: gold/gray)
+  // Großzahl + „Ihr Wert" an der Fill-Oberkante ausrichten, unterhalb der Marker-Labels halten
+  const numberCursor = bar.fillTop !== null
+    ? Math.min(Math.max(bar.fillTop - 8.5, bar.lowestLabelBottom + 6 + 8.61), 560)
+    : 396.6;
   drawText(ctx.page, value === null ? '–' : fmtPct(value), {
     font: ctx.fonts.serifRegular, size: 30, color: C.gold,
-    x: 128.7, y: 396.6, maxWidth: 200,
+    x: 128.7, y: numberCursor, maxWidth: 200,
   });
   drawText(ctx.page, 'Ihr Wert', {
     font: ctx.fonts.sansSemibold, size: 10, color: C.gray,
-    x: 128.7, y: 421.3, maxWidth: 200,
+    x: 128.7, y: numberCursor + 39.7, maxWidth: 200,
   });
 
   // Item-Blocks rechts (Vorlage S. 13: Text 2 Zeilen, Bar 16 hoch am Wert,
@@ -686,10 +700,15 @@ function pageGfDetail(
     });
     if (val !== null) {
       const v = Math.min(100, Math.max(0, val));
+      // Teal, wenn der Item-Wert über dem GF-Gesamtwert liegt, sonst gold
+      const fill =
+        value !== null
+          ? (val >= value ? C.teal : C.gold)
+          : (v < 60 ? C.gold : C.teal);
       ctx.page.drawRectangle({
         x: 238.5, y: toNative(trackY + 2.5),
         width: (v / 100) * 249, height: 11,
-        color: v < 60 ? C.gold : C.teal,
+        color: fill,
       });
     }
     // Marker vertikal: TOP-100 solide grün, TOP-10 gestrichelt dunkel
@@ -856,7 +875,7 @@ function pageContact(ctx: PageContext, company: ScoredCompany, createdAt: Date):
   drawText(ctx.page,
     `Die Analyse basiert ausschließlich auf den von ${name} gemachten Angaben. Übertragungsfehler sind unwahrscheinlich, aber nicht auszuschließen. Weder die Autorinnen und Autoren noch compamedia haften für die Richtigkeit der Angaben oder Folgen von Aktivitäten, die aus der Analyse oder den Empfehlungen abgeleitet werden. Eine solche Studie dient grundsätzlich als Einstieg in die Steigerung der eigenen Innovationsfähigkeit.`,
     {
-      font: ctx.fonts.sansRegular, size: 8.5, color: C.gray, x: MARGIN, y: 60,
+      font: ctx.fonts.sansRegular, size: 8.5, color: C.gray, x: MARGIN, y: 750,
       maxWidth: CONTENT_W,
     });
   drawFooter(ctx, 24, REPORT_TITLE, name);
