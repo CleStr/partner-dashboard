@@ -45,6 +45,15 @@ function gfLabelLong(gf: Gestaltungsfeld): string {
   }
 }
 
+/** Radar-Achsen-Label mit Zeilenumbruch (drawRadar unterstützt \n). */
+export function gfRadarLabel(gf: Gestaltungsfeld): string {
+  switch (gf) {
+    case 'kunden_markt': return 'Kunden, Markt\nund Wettbewerb';
+    case 'technologie': return 'Technologie und\nDigitalisierung';
+    default: return gfLabelLong(gf);
+  }
+}
+
 export function gfLongLabel(gf: Gestaltungsfeld): string {
   return gfLabelLong(gf);
 }

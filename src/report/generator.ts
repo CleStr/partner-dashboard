@@ -25,7 +25,7 @@ import {
   type PageContext, type RadarAxis, type LegendItem,
 } from './pdf';
 import {
-  gfLongLabel, gfValue, gfBenchmark, totalScore,
+  gfLongLabel, gfRadarLabel, gfValue, gfBenchmark, totalScore,
   summaryNarrative, indexNarrative, modulesNarrative, m1RadarNarrative,
   gfDetailNarrative, gfIntro, m2Narrative, topInnovationNarrative, potentialsNarrative,
   leverNarrative, type NarrativeContext, type GfNarrativeInput,
@@ -180,7 +180,7 @@ async function pageCover(
     maxWidth: CONTENT_W, align: 'center',
   });
   drawText(page, name, {
-    font: fonts.serifRegular, size: 34, color: C.white, x: MARGIN, y: 400,
+    font: fonts.serifRegular, size: 44, color: C.white, x: MARGIN, y: 400,
     maxWidth: CONTENT_W, align: 'center',
   });
 
@@ -223,7 +223,7 @@ function pageToc(ctx: PageContext, company: ScoredCompany): void {
   let y = 170;
   for (const [label, pageNo] of entries) {
     drawText(ctx.page, label, {
-      font: ctx.fonts.sansRegular, size: 11, color: C.darkText, x: MARGIN, y, maxWidth: CONTENT_W - 40,
+      font: ctx.fonts.sansRegular, size: 11, color: ctx.dark ? C.offWhite : C.darkText, x: MARGIN, y, maxWidth: CONTENT_W - 40,
     });
     drawText(ctx.page, String(pageNo).padStart(2, '0'), {
       font: ctx.fonts.sansRegular, size: 11, color: C.gold, x: PAGE_W - MARGIN - 40, y,
@@ -587,7 +587,7 @@ function pageRadar(ctx: PageContext, company: ScoredCompany, bench: ClassBenchma
   const axes: RadarAxis[] = GESTALTUNGSFELDER.map((g) => {
     const b = gfBenchmark(bench, g.key);
     return {
-      label: gfLongLabel(g.key),
+      label: gfRadarLabel(g.key),
       value: gfValue(company, g.key),
       benchmark: b.top100,
       top10: b.top10,
@@ -764,7 +764,7 @@ function pageM2(ctx: PageContext, company: ScoredCompany, nctx: NarrativeContext
     });
     y += 34;
   }
-  comparisonLegend(ctx, MARGIN, 592);
+  comparisonLegend(ctx, MARGIN, 592, [56.7, 156.7, 256.7]);
   drawText(ctx.page, 'Ihr Ergebnis', {
     font: ctx.fonts.sansSemibold, size: 11, color: C.darkText, x: MARGIN, y: 632,
   });
@@ -914,8 +914,8 @@ export async function buildReport(
 
   // --- Seite 2: Überblick ---
   {
-    const page = newPage(doc);
-    const ctx: PageContext = { doc, page, fonts, dark: false };
+    const page = newPage(doc, true);
+    const ctx: PageContext = { doc, page, fonts, dark: true };
     pageToc(ctx, company);
   }
 
