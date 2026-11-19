@@ -400,6 +400,27 @@ body {
   margin-bottom: 1.5rem;
 }
 
+.card-kicker {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  color: var(--accent);
+  margin-bottom: 0.4rem;
+}
+
+.card-kicker::before {
+  content: '';
+  width: 42px;
+  height: 3px;
+  background: var(--gold-grad);
+  border-radius: 2px;
+  flex: none;
+}
+
 .card-header {
   display: flex;
   align-items: center;

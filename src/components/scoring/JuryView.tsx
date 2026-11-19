@@ -99,6 +99,7 @@ export default function JuryView({ result }: Props) {
   return (
     <div className="sc-view">
       <div className="card">
+        <div className="card-kicker">Jury</div>
         <div className="card-header">
           Juryansicht — Klasse{' '}
           <select value={sizeClass} onChange={(e) => setSizeClass(e.target.value as 'A' | 'B' | 'C')}>
@@ -116,6 +117,7 @@ export default function JuryView({ result }: Props) {
       </div>
 
       <div className="card">
+        <div className="card-kicker">Jury</div>
         <div className="card-header">Knappe Platzierungen (Abstand ≤ 2 Punkte)</div>
         {closeRaces.length === 0 ? (
           <p className="small">Keine knappen Platzierungen in dieser Klasse.</p>
@@ -148,6 +150,7 @@ export default function JuryView({ result }: Props) {
       </div>
 
       <div className="card">
+        <div className="card-kicker">Jury</div>
         <div className="card-header">Sensible Fälle (Robustheit / Review / Befunde)</div>
         {sensitiveCases.length === 0 ? (
           <p className="small">Keine sensiblen Fälle in dieser Klasse.</p>
@@ -181,6 +184,7 @@ export default function JuryView({ result }: Props) {
       </div>
 
       <div className="card">
+        <div className="card-kicker">Jury</div>
         <div className="card-header">Kann-Befunde (fließen nicht in den Index ein)</div>
         {kannCases.length === 0 ? (
           <p className="small">Keine Kann-Befunde in dieser Klasse.</p>
@@ -202,6 +206,7 @@ export default function JuryView({ result }: Props) {
       </div>
 
       <div className="card">
+        <div className="card-kicker">Jury</div>
         <div className="card-header">Widersprüche / Plausibilität (hoch & mittel)</div>
         {contradictions.length === 0 ? (
           <p className="small">Keine relevanten Widersprüche in dieser Klasse.</p>

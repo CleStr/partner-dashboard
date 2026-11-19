@@ -91,6 +91,7 @@ export default function ScoringOverviewTable({ result, onSelect, onGeneratePdf, 
   return (
     <div className="sc-view">
       <div className="card">
+        <div className="card-kicker">Bewertung</div>
         <div className="card-header">
           Bewertete Firmen — {result.ranked.length} von {result.companies.length}
           <span className="filters">

@@ -109,6 +109,7 @@ export default function ScoringView({ result, config, onConfigChange }: Props) {
 
       {tab === 'overview' && (
         <div className="card" style={{ marginBottom: '1rem' }}>
+          <div className="card-kicker">Bewertung</div>
           <div className="card-header">
             PDF-Berichte
             <span className="filters">
@@ -156,6 +157,7 @@ export default function ScoringView({ result, config, onConfigChange }: Props) {
       )}
       {tab === 'detail' && !selected && (
         <div className="card">
+          <div className="card-kicker">Unternehmensdetail</div>
           <div className="card-header">Unternehmensdetail</div>
           <p className="small">Bitte eine Firma in der Übersicht (Tab B) auswählen.</p>
         </div>

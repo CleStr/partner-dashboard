@@ -185,6 +185,7 @@ export default function GesamtView({ store, run, setRun, scoringResult }: Props)
     <div className="view">
       {/* Aktionsbereich (index.html tab-dashboard) */}
       <section className="card gesamtergebnis-action">
+        <div className="card-kicker">Gesamtauswertung</div>
         <div className="card-header">
           <h2>Gesamtauswertung</h2>
         </div>
@@ -219,6 +220,7 @@ export default function GesamtView({ store, run, setRun, scoringResult }: Props)
         <>
           {/* Zusammenfassung (app.js renderGesamtergebnis) */}
           <section className="card gesamtergebnis-summary">
+            <div className="card-kicker">Ergebnis</div>
             <div className="card-header">
               <h2>Zusammenfassung</h2>
             </div>
@@ -253,6 +255,7 @@ export default function GesamtView({ store, run, setRun, scoringResult }: Props)
           {/* Jury-Begründungen mit Subreitern pro Größenklasse */}
           {classTabs.length > 0 && (
             <section className="card gesamtergebnis-justifications">
+              <div className="card-kicker">Jury</div>
               <div className="card-header">
                 <h2>Jury-Begründungen</h2>
                 <span className="gesamtergebnis-mode-badge">Top 3 pro Größenklasse (inkl. Ties)</span>
@@ -293,6 +296,7 @@ export default function GesamtView({ store, run, setRun, scoringResult }: Props)
             if (!r || r.ranking.length === 0) return null;
             return (
               <section key={key} className="card gesamtergebnis-ranking">
+                <div className="card-kicker">Ranking</div>
                 <div className="card-header">
                   <h2>
                     {SIZE_ICONS[key] ?? ''} {r.label}
@@ -422,6 +426,7 @@ function CompleteResultSection({ result }: { result: ScoringResult }) {
 
   return (
     <section className="card gesamtergebnis-complete">
+      <div className="card-kicker">Gesamtergebnis Modul 1–3</div>
       <div className="card-header">
         <h2>Komplettes Gesamtergebnis — Modul 1, 2 und 3</h2>
         <span className="muted">

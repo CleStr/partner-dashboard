@@ -58,6 +58,7 @@ export default function QualityView({ result }: Props) {
   return (
     <div className="sc-view">
       <div className="card">
+        <div className="card-kicker">Datenqualität</div>
         <div className="card-header">Datenqualität — Zusammenfassung</div>
         <div className="card-desc">
           Grundlage: {q.totalRows} Zeilen · {q.testRows} Test-Datensätze ausgeschlossen ·{' '}
@@ -89,6 +90,7 @@ export default function QualityView({ result }: Props) {
       </div>
 
       <div className="card">
+        <div className="card-kicker">Datenqualität</div>
         <div className="card-header">Plausibilitätsbefunde (P1–P6)</div>
         <div className="card-desc">
           Befunde führen nicht automatisch zum Ausschluss — sie sind Review-Hinweise (§7).
@@ -115,6 +117,7 @@ export default function QualityView({ result }: Props) {
       </div>
 
       <div className="card">
+        <div className="card-kicker">Datenqualität</div>
         <div className="card-header">
           Firmenübersicht
           <span className="filters">

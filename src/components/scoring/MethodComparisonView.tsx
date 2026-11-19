@@ -131,6 +131,7 @@ export default function MethodComparisonView({ result }: Props) {
   return (
     <div className="sc-view">
       <div className="card">
+        <div className="card-kicker">Methodenvergleich</div>
         <div className="card-header">
           Methodenvergleich — Klasse{' '}
           <select value={sizeClass} onChange={(e) => setSizeClass(e.target.value as 'A' | 'B' | 'C')}>
@@ -148,6 +149,7 @@ export default function MethodComparisonView({ result }: Props) {
       </div>
 
       <div className="card">
+        <div className="card-kicker">Methodenvergleich</div>
         <div className="card-header">Gesamtmodelle — Rangkorrelation (Spearman)</div>
         <table className="sc-table">
           <thead>
@@ -168,6 +170,7 @@ export default function MethodComparisonView({ result }: Props) {
       </div>
 
       <div className="card">
+        <div className="card-kicker">Methodenvergleich</div>
         <div className="card-header">Top-10-Veränderung gegenüber aktivem Modell</div>
         <table className="sc-table">
           <thead>
@@ -186,6 +189,7 @@ export default function MethodComparisonView({ result }: Props) {
       </div>
 
       <div className="card">
+        <div className="card-kicker">Methodenvergleich</div>
         <div className="card-header">Größte Rangverschiebungen (alle Modelle vs. aktiv)</div>
         <table className="sc-table overview">
           <thead>
@@ -208,6 +212,7 @@ export default function MethodComparisonView({ result }: Props) {
       </div>
 
       <div className="card">
+        <div className="card-kicker">Methodenvergleich</div>
         <div className="card-header">M1-A (GF-Ø) vs. M1-B (Item-Ø)</div>
         <div className="card-desc">
           M1-A gewichtet alle 8 Gestaltungsfelder gleich, M1-B alle Items gleich — bei ungleicher
@@ -231,6 +236,7 @@ export default function MethodComparisonView({ result }: Props) {
       </div>
 
       <div className="card">
+        <div className="card-kicker">Methodenvergleich</div>
         <div className="card-header">M1-C (explorativ) — Verteilungskennzahlen je Firma</div>
         <div className="card-desc">
           Varianz, Standardabweichung, Schiefe, Cronbachs α und Item-Rest-Korrelationen dienen der

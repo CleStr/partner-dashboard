@@ -200,6 +200,7 @@ export default function CompanyDetailView({ company, result, benchmarks, onBack 
   return (
     <div className="sc-view">
       <div className="card">
+        <div className="card-kicker">Unternehmensdetail</div>
         <div className="card-header">
           <button className="btn small-btn" onClick={onBack}>← Zurück</button>
           <span className="sc-company-title">{company.record.name ?? '(ohne Namen)'}</span>
@@ -270,6 +271,7 @@ export default function CompanyDetailView({ company, result, benchmarks, onBack 
       {/* Stärken / Schwächen */}
       {bench && (strengthsWeaknesses.strengths.length > 0 || strengthsWeaknesses.weaknesses.length > 0) && (
         <div className="card">
+          <div className="card-kicker">Unternehmensdetail</div>
           <div className="card-header">Stärken und Entwicklungsfelder (vs. Ø Klasse {company.record.sizeClass})</div>
           <div className="sc-sw-grid">
             <div>
@@ -300,6 +302,7 @@ export default function CompanyDetailView({ company, result, benchmarks, onBack 
 
       {/* Radar + GF-Tabelle */}
       <div className="card">
+        <div className="card-kicker">Unternehmensdetail</div>
         <div className="card-header">Gestaltungsfelder (8) — Profil vs. Klasse</div>
         <div className="sc-radar-row">
           <div ref={radarRef} className="sc-radar" />
@@ -343,6 +346,7 @@ export default function CompanyDetailView({ company, result, benchmarks, onBack 
       {/* GF-Drill-down */}
       {gfDetail && (
         <div className="card">
+          <div className="card-kicker">Unternehmensdetail</div>
           <div className="card-header">
             <button className="btn small-btn" onClick={() => { setDrillGf(null); setDrillItem(null); }}>← Alle Felder</button>
             Items im Gestaltungsfeld „{gfDetail.label}"
@@ -398,6 +402,7 @@ export default function CompanyDetailView({ company, result, benchmarks, onBack 
       {/* Item-Drill-down (§11) */}
       {drillItem && (
         <div className="card sc-drill">
+          <div className="card-kicker">Unternehmensdetail</div>
           <div className="card-header">
             Berechnungspfad: {findM1Item(drillItem.itemKey)?.label ?? drillItem.itemKey}
           </div>
@@ -413,6 +418,7 @@ export default function CompanyDetailView({ company, result, benchmarks, onBack 
       {/* M2-Kennzahlen */}
       {company.m2 && (
         <div className="card">
+          <div className="card-kicker">Unternehmensdetail</div>
           <div className="card-header">M2 · Innovationskennzahlen (Perzentilrang in Klasse {company.record.sizeClass})</div>
           <table className="sc-table">
             <thead>
@@ -447,6 +453,7 @@ export default function CompanyDetailView({ company, result, benchmarks, onBack 
 
       {/* M3 + Kontext */}
       <div className="card">
+        <div className="card-kicker">Unternehmensdetail</div>
         <div className="card-header">M3 · TOP-Innovation (vorläufig) und Kontext</div>
         <table className="sc-table">
           <tbody>
@@ -472,6 +479,7 @@ export default function CompanyDetailView({ company, result, benchmarks, onBack 
 
       {/* Plausibilität */}
       <div className="card">
+        <div className="card-kicker">Unternehmensdetail</div>
         <div className="card-header">Plausibilitätsbefunde für diese Firma</div>
         {(() => {
           const fs = result.findings.filter((f) => f.companyId === company.record.id);

@@ -74,6 +74,7 @@ export default function ConfigView({ config, onConfigChange, scoringResult = nul
   return (
     <div className="sc-view">
       <div className="card">
+        <div className="card-kicker">Konfiguration</div>
         <div className="card-header">Konfiguration — Version {config.version}</div>
         <div className="card-desc">
           Jede Änderung wird versioniert protokolliert (Parameter, alter Wert, neuer Wert,
@@ -84,6 +85,7 @@ export default function ConfigView({ config, onConfigChange, scoringResult = nul
 
       {/* Aktives Gesamtmodell */}
       <div className="card">
+        <div className="card-kicker">Konfiguration</div>
         <div className="card-header">Aktives Gesamtmodell</div>
         <table className="sc-table">
           <thead>
@@ -125,6 +127,7 @@ export default function ConfigView({ config, onConfigChange, scoringResult = nul
 
       {/* M2-Indikatoren */}
       <div className="card">
+        <div className="card-kicker">Konfiguration</div>
         <div className="card-header">M2 · Innovationskennzahlen — Gewichte (Arbeitsvorschlag)</div>
         <table className="sc-table">
           <thead>
@@ -149,6 +152,7 @@ export default function ConfigView({ config, onConfigChange, scoringResult = nul
 
       {/* Offene Parameter */}
       <div className="card">
+        <div className="card-kicker">Konfiguration</div>
         <div className="card-header">Offene Entscheidungen</div>
         <table className="sc-table">
           <thead>
@@ -186,6 +190,7 @@ export default function ConfigView({ config, onConfigChange, scoringResult = nul
 
       {/* Struktur-Übersicht */}
       <div className="card">
+        <div className="card-kicker">Konfiguration</div>
         <div className="card-header">Struktur (fix)</div>
         <table className="sc-table">
           <tbody>
@@ -219,6 +224,7 @@ export default function ConfigView({ config, onConfigChange, scoringResult = nul
 
       {/* Algorithmus-Logbuch */}
       <div className="card">
+        <div className="card-kicker">Konfiguration</div>
         <div className="card-header">Algorithmus-Logbuch</div>
         <p className="small card-desc">
           Erzeugt eine vollständige, druckbare Dokumentation der Score-Berechnung:
@@ -235,6 +241,7 @@ export default function ConfigView({ config, onConfigChange, scoringResult = nul
 
       {/* Änderungsprotokoll */}
       <div className="card">
+        <div className="card-kicker">Konfiguration</div>
         <div className="card-header">Änderungsprotokoll ({changeLog.length})</div>
         {changeLog.length === 0 ? (
           <p className="small">Noch keine Änderungen protokolliert.</p>

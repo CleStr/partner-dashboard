@@ -412,6 +412,7 @@ export default function ZukunftView({ store, overallResult }: Props) {
   if (loading) {
     return (
       <section className="card">
+        <div className="card-kicker">Zukunftsagenda</div>
         <div className="card-header">
           <h2>Zukunftsagenda-Score</h2>
         </div>
@@ -425,6 +426,7 @@ export default function ZukunftView({ store, overallResult }: Props) {
   if (loadError) {
     return (
       <section className="card">
+        <div className="card-kicker">Zukunftsagenda</div>
         <div className="card-header">
           <h2>Zukunftsagenda-Score</h2>
         </div>
@@ -437,6 +439,7 @@ export default function ZukunftView({ store, overallResult }: Props) {
 
   return (
     <section className="card">
+      <div className="card-kicker">Zukunftsagenda</div>
       <div className="card-header">
         <h2>Zukunftsagenda-Score</h2>
         <div className="plausibility-actions">

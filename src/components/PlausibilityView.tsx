@@ -448,6 +448,7 @@ export default function PlausibilityView({ store, overallResult }: Props) {
   if (loading) {
     return (
       <section className="card">
+        <div className="card-kicker">Wirkung der Innovation</div>
         <div className="card-header">
           <h2>Wirkung der Innovation</h2>
         </div>
@@ -461,6 +462,7 @@ export default function PlausibilityView({ store, overallResult }: Props) {
   if (loadError) {
     return (
       <section className="card">
+        <div className="card-kicker">Wirkung der Innovation</div>
         <div className="card-header">
           <h2>Wirkung der Innovation</h2>
         </div>
@@ -473,6 +475,7 @@ export default function PlausibilityView({ store, overallResult }: Props) {
 
   return (
     <section className="card">
+      <div className="card-kicker">Wirkung der Innovation</div>
       <div className="card-header">
         <h2>Wirkung der Innovation</h2>
         <div className="plausibility-actions">
