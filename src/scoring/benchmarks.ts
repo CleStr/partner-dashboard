@@ -25,10 +25,20 @@ export interface ClassBenchmark {
   m2Mean: number | null;
   /** Ø M3 (vorläufig) der Klasse */
   m3Mean: number | null;
+  /** Ø M1-A der 10 besten Firmen der Klasse (TOP-10-Ø) */
+  m1Top10: number | null;
+  /** Ø M2 der 10 besten Firmen der Klasse (TOP-10-Ø) */
+  m2Top10: number | null;
+  /** Ø M3 (vorläufig) der 10 besten Firmen der Klasse (TOP-10-Ø) */
+  m3Top10: number | null;
   /** Ø je Gestaltungsfeld (8 Werte, Reihenfolge wie GESTALTUNGSFELDER) */
   gfMeans: (number | null)[];
+  /** Ø je Gestaltungsfeld der 10 besten Firmen der Klasse (TOP-10-Ø) */
+  gfTop10: (number | null)[];
   /** Ø je M1-Einzelitem in der Klasse (Schlüssel = item.newName; TOP-100-Proxy) */
   itemMeans: Record<string, number | null>;
+  /** Ø je M1-Einzelitem der 10 besten Firmen der Klasse (TOP-10-Proxy) */
+  itemTop10s: Record<string, number | null>;
 }
 
 /** Gesamtindex einer Firma im aktiven Modell (null = nicht bewertet). */
@@ -80,11 +90,30 @@ export function computeBenchmarks(
         : null;
     });
 
+    // TOP-10-Ø je Modul: die 10 Firmen mit den höchsten Werten im jeweiligen
+    // Modul (unabhängig vom Gesamtindex), Ø daraus.
+    const top10Of = (vals: number[]): number[] =>
+      vals.sort((a, b) => b - a).slice(0, Math.min(10, vals.length));
+    const m1Top10Vals = top10Of(m1s);
+    const m2Top10Vals = top10Of(m2s);
+    const m3Top10Vals = top10Of(m3s);
+
+    // TOP-10-Ø je Gestaltungsfeld: die 10 höchsten GF-Werte der Klasse.
+    const gfTop10 = gfOrder.map((gf) => {
+      const vals = companies
+        .map((c) => c.m1?.gfScores.find((g) => g.gf === gf.key)?.mean ?? null)
+        .filter((v): v is number => v !== null)
+        .sort((a, b) => b - a);
+      const top = vals.slice(0, Math.min(10, vals.length));
+      return top.length > 0 ? top.reduce((a, b) => a + b, 0) / top.length : null;
+    });
+
     const top10 = totals.slice(0, Math.min(10, totals.length));
 
     // Ø je Einzelitem über alle Firmen der Klasse (Peers ohne die eigene Firma
     // gibt es hier nicht — der Klassen-Ø dient als TOP-100-Proxy je Item).
     const itemMeans: Record<string, number | null> = {};
+    const itemTop10s: Record<string, number | null> = {};
     for (const item of M1_ITEMS) {
       const vals = companies
         .map((c) => {
@@ -94,6 +123,10 @@ export function computeBenchmarks(
         .filter((v): v is number => v !== null);
       itemMeans[item.newName] = vals.length > 0
         ? vals.reduce((a, b) => a + b, 0) / vals.length
+        : null;
+      const topVals = top10Of([...vals]);
+      itemTop10s[item.newName] = topVals.length > 0
+        ? topVals.reduce((a, b) => a + b, 0) / topVals.length
         : null;
     }
 
@@ -109,8 +142,19 @@ export function computeBenchmarks(
       m1Mean: m1s.length > 0 ? m1s.reduce((a, b) => a + b, 0) / m1s.length : null,
       m2Mean: m2s.length > 0 ? m2s.reduce((a, b) => a + b, 0) / m2s.length : null,
       m3Mean: m3s.length > 0 ? m3s.reduce((a, b) => a + b, 0) / m3s.length : null,
+      m1Top10: m1Top10Vals.length > 0
+        ? m1Top10Vals.reduce((a, b) => a + b, 0) / m1Top10Vals.length
+        : null,
+      m2Top10: m2Top10Vals.length > 0
+        ? m2Top10Vals.reduce((a, b) => a + b, 0) / m2Top10Vals.length
+        : null,
+      m3Top10: m3Top10Vals.length > 0
+        ? m3Top10Vals.reduce((a, b) => a + b, 0) / m3Top10Vals.length
+        : null,
       gfMeans,
+      gfTop10,
       itemMeans,
+      itemTop10s,
     });
   }
 

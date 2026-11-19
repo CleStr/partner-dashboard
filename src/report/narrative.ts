@@ -93,8 +93,8 @@ export function gfBenchmark(benchmark: ClassBenchmark | null, gf: Gestaltungsfel
   if (!benchmark) return { top100: null, top10: null };
   const idx = GESTALTUNGSFELDER.findIndex((g) => g.key === gf);
   const top100 = benchmark.gfMeans[idx] ?? null;
-  // TOP-10-Mittelwerte je GF liegen nicht vor — nur der Gesamtwert.
-  return { top100, top10: null };
+  const top10 = benchmark.gfTop10[idx] ?? null;
+  return { top100, top10 };
 }
 
 /** Aktiver Index (Total) der Firma oder null. */

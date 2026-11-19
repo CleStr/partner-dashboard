@@ -18,7 +18,7 @@ import { GESTALTUNGSFELDER, m1ItemsByGf, type Gestaltungsfeld } from '../scoring
 import { M2_INDICATORS } from '../scoring/config';
 import type { ReportAssets } from './assets';
 import {
-  C, MARGIN, CONTENT_W, PAGE_W, toNative, lineHeight,
+  C, MARGIN, CONTENT_W, PAGE_W, toNative,
   embedFonts, newPage, drawKicker, drawH1, drawFooter, drawText,
   drawPowerBar, drawRadar, drawLegend, drawHintBox, drawLogo,
   drawVerticalIndexBar,
@@ -108,8 +108,8 @@ function drawTopRef(
 ): void {
   if (value === null) return;
   drawText(ctx.page, `${label} · ${fmtPct(value)}`, {
-    x, y, size: 9.5, font: ctx.fonts.sansRegular,
-    color: ctx.dark ? C.goldLight : C.gray,
+    x, y, size: 10, font: ctx.fonts.sansSemibold,
+    color: ctx.dark ? C.white : C.gray,
   });
 }
 
@@ -140,19 +140,19 @@ function drawBigNumber(
 /** „Ihr Wert"-Label unter einer Großzahl. y = Glyphen-Oberkante. */
 function drawYourValueLabel(ctx: PageContext, x: number, y: number): void {
   drawText(ctx.page, 'Ihr Wert', {
-    x, y, size: 9.5, font: ctx.fonts.sansRegular,
-    color: ctx.dark ? C.goldLight : C.gray,
+    x, y, size: 10, font: ctx.fonts.sansSemibold,
+    color: ctx.dark ? C.white : C.gray,
   });
 }
 
-/** Standard-Legende für Vergleichsgrafiken (Vorlagen-Design S. 13/14). */
-function comparisonLegend(ctx: PageContext, x: number, y: number): void {
+/** Standard-Legende für Vergleichsgrafiken (Vorlagen-Design S. 4/12/13). */
+function comparisonLegend(ctx: PageContext, x: number, y: number, symbolXs?: number[]): void {
   const items: LegendItem[] = [
     { color: C.gold, label: 'Ihr Unternehmen' },
     { color: C.green, label: 'TOP 100', line: true },
     { color: C.darkText, label: 'TOP 10', dashed: true },
   ];
-  drawLegend(ctx, items, x, y);
+  drawLegend(ctx, items, x, y, symbolXs);
 }
 
 // ---------------------------------------------------------------------------
@@ -235,87 +235,100 @@ function pageToc(ctx: PageContext, company: ScoredCompany): void {
 }
 
 /** S. 3: Vorwort (statischer Text aus der Vorlage). */
-function pageForeword(ctx: PageContext, company: ScoredCompany): void {
+async function pageForeword(
+  ctx: PageContext,
+  company: ScoredCompany,
+  assets: ReportAssets | null,
+): Promise<void> {
   const name = companyName(company);
   drawKicker(ctx, 'Vorwort');
-  drawH1(ctx, 'Vorwort der wissenschaftlichen Leiterin', 90);
+  drawH1(ctx, 'Vorwort der wissenschaftlichen\nLeiterin', 90);
+
+  // Foto rechts (Vorlage S. 3): x=356, y=185.6, w=182.6, h=228.2
+  if (assets?.hoenzle) {
+    await drawLogo(ctx, assets.hoenzle, 356, 185.6, 182.6, 228.2);
+  }
+
+  // Intro-Absatz 12pt (Vorlage: 3 Zeilen, Leading 17, maxWidth ≈ 266)
+  const intro =
+    'Mit Ihrer Teilnahme an TOP 100 haben Sie sich einer der anspruchsvollsten Analysen der Innovationsfähigkeit im deutschen Mittelstand gestellt.';
+  drawText(ctx.page, intro, {
+    font: ctx.fonts.sansRegular, size: 12, color: C.darkText, x: MARGIN, y: 186,
+    maxWidth: 266, leading: 17,
+  });
+
+  // Body 10.5pt Light (Vorlage: ab y=246.6, Leading 15.5, maxWidth ≈ 272)
   const body =
-    'Mit Ihrer Teilnahme an TOP 100 haben Sie sich einer der anspruchsvollsten Analysen der Innovationsfähigkeit im deutschen Mittelstand gestellt.\n' +
     'Allein die Beantwortung des Fragebogens ist eine intensive Auseinandersetzung mit dem eigenen Innovationsmanagement – und damit bereits ein erster Impuls für mehr Innovationskraft.\n' +
     'Die vorliegende Innovationsbilanz macht diese Auseinandersetzung sichtbar. Sie zeigt Ihnen auf wissenschaftlicher Grundlage, wo Ihr Unternehmen heute steht: in Ihrem Innovationsmanagement, bei Ihren Innovationskennzahlen und mit Ihrer wichtigsten Innovation der vergangenen Jahre. Der Vergleich mit den TOP 100 und den TOP 10 Ihrer Größenklasse macht Stärken greifbar und lenkt den Blick auf ungenutzte Potenziale.\n' +
     'Unser Ziel ist es, Ihnen nicht nur eine Bewertung, sondern konkrete Anhaltspunkte für die nächsten Schritte an die Hand zu geben. Nutzen Sie die Ergebnisse als Grundlage für den Dialog in Ihrem Team – denn Innovation ist kein Zufallsprodukt, sondern das Ergebnis systematischer Arbeit.\n' +
     'Ich wünsche Ihnen eine aufschlussreiche Lektüre und viel Erfolg auf Ihrem weiteren Weg.';
   drawText(ctx.page, body, {
-    font: ctx.fonts.sansRegular, size: 10.5, color: C.darkText, x: MARGIN, y: 200,
-    maxWidth: CONTENT_W, leading: lineHeight(10.5),
+    font: ctx.fonts.sansLight, size: 10.5, color: C.darkText, x: MARGIN, y: 246.6,
+    maxWidth: 272, leading: 15.5,
   });
+
+  // Signatur unten (Vorlage S. 3)
   drawText(ctx.page, 'Ihre', {
-    font: ctx.fonts.sansRegular, size: 10.5, color: C.darkText, x: MARGIN, y: 120,
+    font: ctx.fonts.sansLight, size: 10.5, color: C.darkText, x: MARGIN, y: 538.1,
   });
   drawText(ctx.page, 'Katharina Hölzle', {
-    font: ctx.fonts.serifSemibold, size: 14, color: C.darkText, x: MARGIN, y: 96,
+    font: ctx.fonts.sansBold, size: 8.5, color: C.darkText, x: MARGIN, y: 597.6,
   });
   drawFooter(ctx, 3, 'Vorwort', name);
 }
 
-/** S. 4: Management Summary — Gesamtscore, Modul-Power-Bars, Narrative. */
+/** S. 4: Management Summary — Thermometer, Dreiecks-Radar, Narrative. */
 function pageSummary(ctx: PageContext, company: ScoredCompany, bench: ClassBenchmark | null, nctx: NarrativeContext): void {
   const name = companyName(company);
   drawKicker(ctx, 'Management Summary');
-  drawH1(ctx, `Ergebnisse von ${name}`, 90, 26);
+  drawH1(ctx, `Ergebnisse von\n${name}`, 90);
 
-  drawText(ctx.page, 'Ihre Innovationsanalyse im Überblick', {
-    font: ctx.fonts.sansRegular, size: 11, color: C.gray, x: MARGIN, y: 186,
-  });
+  // Kicker-Labels nebeneinander (Vorlage: beide 9.5pt gold Bold bei y=186)
   drawText(ctx.page, 'Ihr Gesamtscore', {
-    font: ctx.fonts.sansSemibold, size: 11, color: C.gold, x: MARGIN, y: 170,
+    font: ctx.fonts.sansBold, size: 9.5, color: C.gold, x: MARGIN, y: 186,
+  });
+  drawText(ctx.page, 'Ihre Innovationsanalyse im Überblick', {
+    font: ctx.fonts.sansBold, size: 9.5, color: C.gold, x: 300, y: 186,
   });
 
-  // Linke Spalte: Großzahl + TOP-Refs
+  // Linke Spalte: Thermometer + Großzahl (Vorlage S. 4)
   const total = totalScore(company);
-  drawTopRef(ctx, 'TOP 10', bench?.top10Mean ?? null, 132.7, 230.4);
-  drawTopRef(ctx, 'TOP 100', bench?.top100Mean ?? null, 132.7, 265.5);
-  drawBigNumber(ctx, total, 132.7, 265.5 + 30, 72);
+  drawVerticalIndexBar(ctx, {
+    x: 60.7, y: 212, width: 48, height: 300,
+    value: total, top100: bench?.top100Mean ?? null, top10: bench?.top10Mean ?? null,
+    labelX: 132.7,
+  });
+  drawBigNumber(ctx, total, 132.7, 300, 64, C.gold);
   drawText(ctx.page, 'Innovationsindex Ihres Unternehmens', {
-    font: ctx.fonts.sansRegular, size: 9.5, color: C.gray, x: 132.7, y: 357.7,
+    font: ctx.fonts.sansSemibold, size: 10, color: C.gray, x: 132.7, y: 357.7,
   });
 
-  // Rechte Spalte: Modul-Power-Bars
+  // Rechte Spalte: Dreiecks-Radar (Vorlage S. 4: Zentrum (410,360), r=112)
   const mods = moduleValues(company);
-  const barX = 300;
-  const barW = 238;
-  drawText(ctx.page, 'Innovationsmanagement', {
-    font: ctx.fonts.sansSemibold, size: 10, color: C.darkText, x: barX, y: 231.9,
+  drawRadar(ctx, {
+    cx: 410, cy: 360, radius: 112, labelSize: 10,
+    axes: [
+      { label: 'Innovationsmanagement', value: mods.m1, benchmark: bench?.m1Mean ?? null, top10: bench?.m1Top10 ?? null },
+      { label: 'TOP-Innovation', value: mods.m3, benchmark: bench?.m3Mean ?? null, top10: bench?.m3Top10 ?? null },
+      { label: 'Innovationskennzahlen', value: mods.m2, benchmark: bench?.m2Mean ?? null, top10: bench?.m2Top10 ?? null },
+    ],
   });
-  drawPowerBar(ctx, {
-    x: barX, y: 208, width: barW, value: mods.m1,
-    top100: bench?.m1Mean ?? null, top10: null,
-    label: '', valueText: mods.m1 !== null ? fmtPct(mods.m1) : '–',
+  comparisonLegend(ctx, MARGIN, 472, [300, 400, 480]);
+
+  // Trennlinie (Vorlage S. 4)
+  ctx.page.drawLine({
+    start: { x: MARGIN, y: toNative(540) },
+    end: { x: 538.6, y: toNative(540) },
+    thickness: 0.5, color: C.frame,
   });
-  drawText(ctx.page, 'Innovationskennzahlen', {
-    font: ctx.fonts.sansSemibold, size: 10, color: C.darkText, x: barX, y: 324,
-  });
-  drawPowerBar(ctx, {
-    x: barX, y: 301, width: barW, value: mods.m2,
-    top100: bench?.m2Mean ?? null, top10: null,
-    label: '', valueText: mods.m2 !== null ? fmtPct(mods.m2) : '–',
-  });
-  drawText(ctx.page, 'TOP-Innovation', {
-    font: ctx.fonts.sansSemibold, size: 10, color: C.darkText, x: barX, y: 416,
-  });
-  drawPowerBar(ctx, {
-    x: barX, y: 393, width: barW, value: mods.m3,
-    top100: bench?.m3Mean ?? null, top10: null,
-    label: '', valueText: mods.m3 !== null ? fmtPct(mods.m3) : '–',
-  });
-  comparisonLegend(ctx, MARGIN, 472);
 
   drawText(ctx.page, 'Ihre Ergebnisse', {
-    font: ctx.fonts.sansSemibold, size: 11, color: C.darkText, x: MARGIN, y: 560,
+    font: ctx.fonts.sansSemibold, size: 10.5, color: C.darkText, x: MARGIN, y: 560,
   });
   drawText(ctx.page, summaryNarrative(nctx), {
-    font: ctx.fonts.sansRegular, size: 10.5, color: C.darkText, x: MARGIN, y: 577.5,
-    maxWidth: CONTENT_W,
+    font: ctx.fonts.sansLight, size: 10.5, color: C.darkText, x: MARGIN, y: 577.5,
+    maxWidth: 284, leading: 15.5,
   });
   drawFooter(ctx, 4, 'Management Summary', name);
 }
@@ -493,79 +506,108 @@ function pageLegendNotes(ctx: PageContext, company: ScoredCompany): void {
   drawFooter(ctx, 9, 'Methodik der Innovationsanalyse', name);
 }
 
-/** S. 10: Innovationsindex-Hero (dunkel) — Großzahl + Narrative. */
+/** S. 10: Innovationsindex-Hero (dunkel) — Thermometer + Großzahl + Narrative. */
 function pageIndexHero(ctx: PageContext, company: ScoredCompany, bench: ClassBenchmark | null, nctx: NarrativeContext): void {
   const name = companyName(company);
   drawKicker(ctx, 'Ihr Ergebnis der Innovationsanalyse');
-  drawH1(ctx, 'Ihr Innovations-index', 90, 30);
+  drawH1(ctx, 'Ihr Innovations-\nindex', 90, 44);
 
-  drawTopRef(ctx, 'TOP 10', bench?.top10Mean ?? null, 478, 179.4);
-  drawTopRef(ctx, 'TOP 100', bench?.top100Mean ?? null, 478, 250.5);
+  // Dunkles Thermometer rechts (Vorlage S. 10: [402,140,62,600], Labels x=486)
+  drawVerticalIndexBar(ctx, {
+    x: 402, y: 140, width: 62, height: 600, dark: true,
+    value: totalScore(company),
+    top100: bench?.top100Mean ?? null, top10: bench?.top10Mean ?? null,
+    labelX: 486,
+  });
 
   drawBigNumber(ctx, totalScore(company), MARGIN, 250, 76);
   drawText(ctx.page, 'Innovationsindex Ihres Unternehmens', {
-    font: ctx.fonts.sansRegular, size: 9.5, color: C.gray, x: MARGIN, y: 318.5,
+    font: ctx.fonts.sansSemibold, size: 10, color: C.white, x: MARGIN, y: 318.5,
   });
 
   drawText(ctx.page, indexNarrative(nctx), {
-    font: ctx.fonts.sansRegular, size: 10.5, color: C.white, x: MARGIN, y: 712.4,
-    maxWidth: CONTENT_W,
+    font: ctx.fonts.sansLight, size: 10.5, color: C.white, x: MARGIN, y: 712.4,
+    maxWidth: 341, leading: 15.5,
   });
   drawFooter(ctx, 10, 'Ihr Ergebnis der Innovationsanalyse', name);
 }
 
-/** S. 11: Ergebnis der 3 Module. */
+/** S. 11: Ergebnis der 3 Module — Thermometer je Modul (Vorlage S. 11). */
 function pageModules(ctx: PageContext, company: ScoredCompany, bench: ClassBenchmark | null, nctx: NarrativeContext): void {
   const name = companyName(company);
   drawKicker(ctx, 'Innovationsanalyse');
-  drawH1(ctx, 'Ihr Ergebnis der 3 Module', 90, 30);
+  drawH1(ctx, 'Ihr Ergebnis der 3 Module', 90);
 
   const mods = moduleValues(company);
   const cols: { label: string; x: number; value: number | null; top100: number | null; top10: number | null }[] = [
-    { label: 'Innovationsmanagement', x: 56.7, value: mods.m1, top100: bench?.m1Mean ?? null, top10: null },
-    { label: 'Innovationskennzahlen', x: 220.7, value: mods.m2, top100: bench?.m2Mean ?? null, top10: null },
-    { label: 'TOP-Innovation', x: 384.7, value: mods.m3, top100: bench?.m3Mean ?? null, top10: null },
+    { label: 'Innovationsmanagement', x: 56.7, value: mods.m1, top100: bench?.m1Mean ?? null, top10: bench?.m1Top10 ?? null },
+    { label: 'Innovationskennzahlen', x: 220.7, value: mods.m2, top100: bench?.m2Mean ?? null, top10: bench?.m2Top10 ?? null },
+    { label: 'TOP-Innovation', x: 384.7, value: mods.m3, top100: bench?.m3Mean ?? null, top10: bench?.m3Top10 ?? null },
   ];
   for (const col of cols) {
     drawText(ctx.page, col.label, {
-      font: ctx.fonts.sansSemibold, size: 10, color: C.darkText, x: col.x, y: 228,
+      font: ctx.fonts.sansBold, size: 11.5, color: C.darkText, x: col.x, y: 228,
       maxWidth: 150,
     });
-    drawTopRef(ctx, 'TOP 10', col.top10, col.x + 72, 268.7);
-    drawTopRef(ctx, 'TOP 100', col.top100, col.x + 72, 312.4);
-    drawBigNumber(ctx, col.value, col.x, 369.8, 30, C.darkText);
-    drawYourValueLabel(ctx, col.x, 394);
+    // Thermometer (Vorlage S. 11: Außen [x,252,44,320], Labels x = col.x+72)
+    drawVerticalIndexBar(ctx, {
+      x: col.x + 6, y: 252, width: 44, height: 320,
+      value: col.value, top100: col.top100, top10: col.top10,
+      labelX: col.x + 72,
+    });
+    // Großzahl: fillTop + 14 (fillTop = 568 − value/100·312)
+    const v = col.value === null ? null : Math.min(100, Math.max(0, col.value));
+    const fillTop = v === null ? null : 568 - (v / 100) * 312;
+    const bigY = fillTop === null ? 369.8 : fillTop + 14;
+    drawBigNumber(ctx, col.value, col.x + 72, bigY, 30, C.gold);
+    drawYourValueLabel(ctx, col.x + 72, bigY + 24.7);
   }
+  // Trennlinie (Vorlage S. 11: y=600)
+  ctx.page.drawLine({
+    start: { x: MARGIN, y: toNative(600) },
+    end: { x: 538.6, y: toNative(600) },
+    thickness: 0.5, color: C.frame,
+  });
   drawText(ctx.page, 'Ihr Ergebnis', {
-    font: ctx.fonts.sansSemibold, size: 11, color: C.darkText, x: MARGIN, y: 618,
+    font: ctx.fonts.sansSemibold, size: 10.5, color: C.darkText, x: MARGIN, y: 618,
   });
   drawText(ctx.page, modulesNarrative(nctx), {
-    font: ctx.fonts.sansRegular, size: 10.5, color: C.darkText, x: MARGIN, y: 635.5,
-    maxWidth: CONTENT_W,
+    font: ctx.fonts.sansLight, size: 10.5, color: C.darkText, x: MARGIN, y: 635.5,
+    maxWidth: 283, leading: 15.5,
   });
   drawFooter(ctx, 11, 'Innovationsanalyse', name);
 }
 
-/** S. 12: Innovationsmanagement-Radar (8 GFs). */
+/** S. 12: Innovationsmanagement-Radar (8 GFs, Vorlage S. 12). */
 function pageRadar(ctx: PageContext, company: ScoredCompany, bench: ClassBenchmark | null, nctx: NarrativeContext): void {
   const name = companyName(company);
   drawKicker(ctx, 'Innovationsanalyse');
-  drawH1(ctx, 'Innovationsmanagement', 90, 30);
+  drawH1(ctx, 'Ihr Ergebnis:\nInnovationsmanagement', 90);
 
-  const axes: RadarAxis[] = GESTALTUNGSFELDER.map((g) => ({
-    label: gfLongLabel(g.key),
-    value: gfValue(company, g.key),
-    benchmark: gfBenchmark(bench, g.key).top100,
-  }));
-  drawRadar(ctx, { cx: PAGE_W / 2, cy: 400, radius: 150, axes, dark: false, labelSize: 8 });
+  const axes: RadarAxis[] = GESTALTUNGSFELDER.map((g) => {
+    const b = gfBenchmark(bench, g.key);
+    return {
+      label: gfLongLabel(g.key),
+      value: gfValue(company, g.key),
+      benchmark: b.top100,
+      top10: b.top10,
+    };
+  });
+  drawRadar(ctx, { cx: 297.6, cy: 405, radius: 132, axes, dark: false, labelSize: 10 });
 
-  comparisonLegend(ctx, MARGIN, 616);
+  comparisonLegend(ctx, MARGIN, 592, [56.7, 156.7, 256.7]);
+  // Trennlinie (Vorlage S. 12: y=616)
+  ctx.page.drawLine({
+    start: { x: MARGIN, y: toNative(616) },
+    end: { x: 538.6, y: toNative(616) },
+    thickness: 0.5, color: C.frame,
+  });
   drawText(ctx.page, 'Ihr Ergebnis', {
-    font: ctx.fonts.sansSemibold, size: 11, color: C.darkText, x: MARGIN, y: 640,
+    font: ctx.fonts.sansSemibold, size: 10.5, color: C.darkText, x: MARGIN, y: 632,
   });
   drawText(ctx.page, m1RadarNarrative(nctx), {
-    font: ctx.fonts.sansRegular, size: 10.5, color: C.darkText, x: MARGIN, y: 657.5,
-    maxWidth: CONTENT_W,
+    font: ctx.fonts.sansLight, size: 10.5, color: C.darkText, x: MARGIN, y: 649.5,
+    maxWidth: 276, leading: 15.5,
   });
   drawFooter(ctx, 12, 'Innovationsanalyse', name);
 }
@@ -580,7 +622,7 @@ function pageGfDetail(
 ): void {
   const name = companyName(company);
   drawKicker(ctx, 'Innovationsanalyse');
-  drawH1(ctx, gfLongLabel(gf), 90, 30);
+  drawH1(ctx, `Ihr Ergebnis:\n${gfLongLabel(gf)}`, 90);
 
   // Intro-Text (Vorlage: 4 Zeilen à 10.5pt, leading 15.5 = drawText-Default)
   const introEnd = drawText(ctx.page, gfIntro(gf), {
@@ -596,19 +638,18 @@ function pageGfDetail(
     value, top100: gfBench.top100, top10: gfBench.top10,
     labelX: 128.7,
   });
-  // Großzahl + „Ihr Wert" rechts neben der Bar (Vorlage: Baseline 418.7/428.7)
+  // Großzahl + „Ihr Wert" rechts neben der Bar (Vorlage S. 13: gold/gray)
   drawText(ctx.page, value === null ? '–' : fmtPct(value), {
-    font: ctx.fonts.serifRegular, size: 30, color: C.darkText,
-    x: 128.7, y: 396.2, maxWidth: 200,
+    font: ctx.fonts.serifRegular, size: 30, color: C.gold,
+    x: 128.7, y: 396.6, maxWidth: 200,
   });
   drawText(ctx.page, 'Ihr Wert', {
-    font: ctx.fonts.sansSemibold, size: 10, color: C.darkText,
-    x: 128.7, y: 421.2, maxWidth: 200,
+    font: ctx.fonts.sansSemibold, size: 10, color: C.gray,
+    x: 128.7, y: 421.3, maxWidth: 200,
   });
 
-  // Item-Blocks rechts: ALLE Items des Gestaltungsfelds, dynamisch kompakt
-  // (Block: Label einzeilig bei barY, Bar 10pt hoch bei barY+14,
-  //  Marker ±3 um die Bar, Wert rechtsbündig neben der Bar.)
+  // Item-Blocks rechts (Vorlage S. 13: Text 2 Zeilen, Bar 16 hoch am Wert,
+  //  beide Marker vertikal barY−6 → barY+22 mit 3×3-Quadrat oben)
   const items = m1ItemsByGf(gf);
   const n = items.length;
   const itemsTop = Math.max(260, introEnd + 16);
@@ -621,56 +662,73 @@ function pageGfDetail(
   for (const item of items) {
     const st = company.record.m1Answers.get(item.newName);
     const val = st && st.kind === 'valid' ? st.value : null;
-    // Label (einzeilig; max. 50 Zeichen passen in 290pt bei 10.5pt)
+    // Label (2 Zeilen à 10.5pt, Leading 15.5)
     drawText(ctx.page, item.label, {
       font: ctx.fonts.sansLight, size: 10.5, color: C.darkText,
-      x: 236, y: barY, maxWidth: 290,
+      x: 236, y: barY, maxWidth: 290, leading: 15.5,
     });
-    // Bar-Track: Rahmen #bdb8b0, Fill offWhite, Wert-Fill teal/gold
+    // Wert rechtsbündig (endet bei x=538.6), auf Höhe des Bar-Starts
+    drawText(ctx.page, val !== null ? fmtPct(val) : 'n. r.', {
+      font: ctx.fonts.sansBold, size: 11.5, color: C.darkText,
+      x: 236, y: barY + 52, maxWidth: 302.6, align: 'right',
+    });
+    // Bar-Track 16 hoch (Vorlage: Rahmen [236,barY+52,490,barY+68], Innen +2.5)
+    const trackY = barY + 52;
     ctx.page.drawRectangle({
-      x: 236, y: toNative(barY + 24),
-      width: 254, height: 10,
+      x: 236, y: toNative(trackY),
+      width: 254, height: 16,
       borderColor: C.frame, borderWidth: 0.8,
     });
     ctx.page.drawRectangle({
-      x: 238.5, y: toNative(barY + 22.5),
-      width: 249, height: 7,
+      x: 238.5, y: toNative(trackY + 2.5),
+      width: 249, height: 11,
       color: C.offWhite,
     });
     if (val !== null) {
       const v = Math.min(100, Math.max(0, val));
       ctx.page.drawRectangle({
-        x: 238.5, y: toNative(barY + 22.5),
-        width: (v / 100) * 249, height: 7,
+        x: 238.5, y: toNative(trackY + 2.5),
+        width: (v / 100) * 249, height: 11,
         color: v < 60 ? C.gold : C.teal,
       });
     }
-    // Wert rechtsbündig neben der Bar (endet bei x=538.6)
-    drawText(ctx.page, val !== null ? fmtPct(val) : 'n. r.', {
-      font: ctx.fonts.sansBold, size: 11.5, color: C.darkText,
-      x: 236, y: barY + 14, maxWidth: 302.6, align: 'right',
-    });
-    // TOP-100-Marker (Klassen-Ø je Item); TOP-10 je Item liegt nicht vor.
+    // Marker vertikal: TOP-100 solide grün, TOP-10 gestrichelt dunkel
     const itemMean = bench?.itemMeans?.[item.newName] ?? null;
     if (itemMean !== null) {
-      const mx = 236 + (Math.min(100, Math.max(0, itemMean)) / 100) * 254;
+      const mx = 238.5 + (Math.min(100, Math.max(0, itemMean)) / 100) * 249;
       ctx.page.drawLine({
-        start: { x: mx, y: toNative(barY + 27) },
-        end: { x: mx, y: toNative(barY + 11) },
+        start: { x: mx, y: toNative(trackY - 6) },
+        end: { x: mx, y: toNative(trackY + 22) },
         thickness: 1.1,
         color: C.green,
       });
       ctx.page.drawRectangle({
-        x: mx - 1.5, y: toNative(barY + 14),
+        x: mx - 1.5, y: toNative(trackY - 9),
         width: 3, height: 3,
         color: C.green,
+      });
+    }
+    const itemTop10 = bench?.itemTop10s?.[item.newName] ?? null;
+    if (itemTop10 !== null) {
+      const mx = 238.5 + (Math.min(100, Math.max(0, itemTop10)) / 100) * 249;
+      ctx.page.drawLine({
+        start: { x: mx, y: toNative(trackY - 6) },
+        end: { x: mx, y: toNative(trackY + 22) },
+        thickness: 1.1,
+        color: C.darkText,
+        dashArray: [2, 1.5],
+      });
+      ctx.page.drawRectangle({
+        x: mx - 1.5, y: toNative(trackY - 9),
+        width: 3, height: 3,
+        color: C.darkText,
       });
     }
     barY += step;
   }
 
-  // Legende (Vorlage: y=616–626)
-  comparisonLegend(ctx, MARGIN, 616);
+  // Legende (Vorlage S. 13: feste Positionen, y=617)
+  comparisonLegend(ctx, MARGIN, 617, [56.7, 156.7, 256.7]);
 
   // Narrative unten (Vorlage: 'Ihr Ergebnis' Baseline 647.7, Text schmal)
   drawText(ctx.page, 'Ihr Ergebnis', {
@@ -865,7 +923,7 @@ export async function buildReport(
   {
     const page = newPage(doc);
     const ctx: PageContext = { doc, page, fonts, dark: false };
-    pageForeword(ctx, company);
+    await pageForeword(ctx, company, assets);
   }
 
   // --- Seite 4: Management Summary ---

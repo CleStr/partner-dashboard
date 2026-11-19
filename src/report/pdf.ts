@@ -79,6 +79,7 @@ export interface RadarAxis {
   label: string;
   value: number | null;
   benchmark?: number | null;
+  top10?: number | null;
 }
 
 export interface LegendItem {
@@ -364,6 +365,8 @@ export interface VerticalIndexBarOptions {
   top10?: number | null;
   /** x-Position der Marker-Texte (Glyphen-Oberkante = y-Param der drawText-Aufrufe im Caller). */
   labelX: number;
+  /** Dunkle Variante (Vorlage S. 10): Gold-Rahmen, weißer Track, Gold-Fill, weiße Labels. */
+  dark?: boolean;
 }
 
 /**
@@ -386,6 +389,7 @@ export function drawVerticalIndexBar(
     top100 = null,
     top10 = null,
     labelX,
+    dark = false,
   } = opts;
   const innerX = x + frame;
   const innerW = width - frame * 2;
@@ -398,7 +402,7 @@ export function drawVerticalIndexBar(
     y: toNative(y + height),
     width,
     height,
-    borderColor: C.frame,
+    borderColor: dark ? C.goldLight : C.frame,
     borderWidth: 1,
   });
   // Track-Fill
@@ -407,7 +411,7 @@ export function drawVerticalIndexBar(
     y: toNative(y + height - frame),
     width: innerW,
     height: innerH,
-    color: C.offWhite,
+    color: dark ? C.white : C.offWhite,
   });
   // Wert-Fill von unten
   if (value !== null) {
@@ -418,7 +422,7 @@ export function drawVerticalIndexBar(
       y: toNative(innerTop + innerH),
       width: innerW,
       height: fillH,
-      color: C.teal,
+      color: dark ? C.gold : C.teal,
     });
   }
   // 9 Ticks
@@ -453,14 +457,14 @@ export function drawVerticalIndexBar(
     drawText(ctx.page, label, {
       font: ctx.fonts.sansSemibold,
       size: 10,
-      color: ctx.dark ? C.offWhite : C.darkText,
+      color: dark ? C.white : C.darkText,
       x: labelX,
       y: my - 6.1,
       maxWidth: 200,
     });
   };
-  marker(top10, C.darkText, true, top10 !== null ? `TOP 10 · ${Math.round(top10)} %` : '');
-  marker(top100, C.green, false, top100 !== null ? `TOP 100 · ${Math.round(top100)} %` : '');
+  marker(top10, dark ? C.white : C.darkText, true, top10 !== null ? `TOP 10 · ${Math.round(top10)} %` : '');
+  marker(top100, dark ? C.goldLight : C.green, false, top100 !== null ? `TOP 100 · ${Math.round(top100)} %` : '');
 }
 
 // --- Radar -------------------------------------------------------------------
@@ -504,26 +508,32 @@ export function drawRadar(ctx: PageContext, opts: RadarOptions): void {
       .map((p, i) => `${i === 0 ? 'M' : 'L'} ${p[0].toFixed(2)} ${(-p[1]).toFixed(2)}`)
       .join(' ')} Z`;
 
-  const gridColor = dark ? C.gridLineDark : C.gridLine;
+  const gridColor = dark ? C.gridLineDark : C.frame;
 
-  for (const ring of rings) {
+  rings.forEach((ring, ri) => {
     const r = (Math.min(100, Math.max(0, ring)) / 100) * radius;
     ctx.page.drawSvgPath(
       svgPath(Array.from({ length: n }, (_, i) => vertex(i, r))),
-      { x: 0, y: 0, borderColor: gridColor, borderWidth: 0.5 },
+      {
+        x: 0,
+        y: 0,
+        borderColor: gridColor,
+        borderWidth: ri === rings.length - 1 ? 0.7 : 0.4,
+      },
     );
-  }
+  });
 
   for (let i = 0; i < n; i++) {
     const [ex, ey] = vertex(i, radius);
     ctx.page.drawLine({
       start: { x: cx, y: ncy },
       end: { x: ex, y: ey },
-      thickness: 0.5,
+      thickness: 0.4,
       color: gridColor,
     });
   }
 
+  // TOP-100-Serie: solide grün mit 3,6pt-Quadraten an den Vertices
   if (axes.every((ax) => ax.benchmark != null)) {
     const pts = axes.map((ax, i) =>
       vertex(i, ((ax.benchmark ?? 0) / 100) * radius),
@@ -531,35 +541,86 @@ export function drawRadar(ctx: PageContext, opts: RadarOptions): void {
     ctx.page.drawSvgPath(svgPath(pts), {
       x: 0,
       y: 0,
-      borderColor: dark ? C.benchmarkLineDark : C.benchmarkLine,
+      borderColor: dark ? C.benchmarkLineDark : C.green,
+      borderWidth: 1.1,
+    });
+    for (const [qx, qy] of pts) {
+      ctx.page.drawRectangle({
+        x: qx - 1.8,
+        y: toNative(qy + 1.8),
+        width: 3.6,
+        height: 3.6,
+        color: dark ? C.benchmarkLineDark : C.green,
+      });
+    }
+  }
+
+  // TOP-10-Serie: gestrichelt dunkelgrün, ohne Vertex-Quadrate
+  if (axes.every((ax) => ax.top10 != null)) {
+    const pts = axes.map((ax, i) =>
+      vertex(i, ((ax.top10 ?? 0) / 100) * radius),
+    );
+    ctx.page.drawSvgPath(svgPath(pts), {
+      x: 0,
+      y: 0,
+      borderColor: dark ? C.offWhite : C.darkText,
       borderWidth: 0.8,
-      borderDashArray: [3, 2],
+      borderDashArray: [2.5, 2],
     });
   }
 
+  // Firmen-Serie: gold, gefüllt, mit 5pt-Quadraten an den Vertices
   const firmPts = axes.map((ax, i) => vertex(i, ((ax.value ?? 0) / 100) * radius));
   ctx.page.drawSvgPath(svgPath(firmPts), {
     x: 0,
     y: 0,
-    color: C.firmGoldFill,
-    borderColor: C.firmGold,
-    borderWidth: 1.2,
+    color: C.gold,
+    borderColor: C.gold,
+    borderWidth: 1.6,
   });
+  for (const [qx, qy] of firmPts) {
+    ctx.page.drawRectangle({
+      x: qx - 2.5,
+      y: toNative(qy + 2.5),
+      width: 5,
+      height: 5,
+      color: C.gold,
+    });
+  }
 
+  // Achsen-Labels: 10pt sansSemibold grau, Ausrichtung positionsabhängig,
+  // zweizeilig bei Zeilenumbruch (\n).
   for (let i = 0; i < n; i++) {
     const a = angle(i);
-    const lx = cx + (radius + 14) * Math.cos(a);
-    const ly = cy - (radius + 14) * Math.sin(a);
-    const label = axes[i].label;
-    const w = textWidth(label, ctx.fonts.sansRegular, labelSize);
-    const x = Math.max(MARGIN, Math.min(lx - w / 2, PAGE_W - MARGIN - w));
-    drawText(ctx.page, label, {
-      font: ctx.fonts.sansRegular,
-      size: labelSize,
-      color: dark ? C.offWhite : C.darkText,
-      x,
-      y: ly - labelSize / 2,
-      maxWidth: w + 2,
+    const lx = cx + (radius + 16) * Math.cos(a);
+    const ly = cy - (radius + 16) * Math.sin(a);
+    const lines = axes[i].label.split('\n');
+    const labelColor = dark ? C.offWhite : C.gray;
+    lines.forEach((line, li) => {
+      const w = textWidth(line, ctx.fonts.sansSemibold, labelSize);
+      const cosA = Math.cos(a);
+      let x: number;
+      if (Math.abs(cosA) < 0.35) {
+        // oben/unten: zentriert
+        x = lx - w / 2;
+      } else if (cosA > 0) {
+        // rechts: linksbündig
+        x = lx;
+      } else {
+        // links: rechtsbündig
+        x = lx - w;
+      }
+      x = Math.max(MARGIN, Math.min(x, PAGE_W - MARGIN - w));
+      const lineH = labelSize * 1.1;
+      const yTop = ly - labelSize / 2 - (lines.length - 1 - li) * lineH;
+      drawText(ctx.page, line, {
+        font: ctx.fonts.sansSemibold,
+        size: labelSize,
+        color: labelColor,
+        x,
+        y: yTop,
+        maxWidth: w + 2,
+      });
     });
   }
 }
@@ -571,37 +632,40 @@ export function drawLegend(
   items: LegendItem[],
   x: number,
   y: number,
+  /** Feste Symbol-x-Positionen (Vorlage); ohne Array: dynamisch ab x mit 100pt-Abstand. */
+  symbolXs?: number[],
 ): void {
-  const size = 8;
+  const size = 10;
   let cx = x;
-  for (const item of items) {
+  items.forEach((item, i) => {
+    const sx = symbolXs ? symbolXs[i] : cx;
     if (item.dashed || item.line) {
       ctx.page.drawLine({
-        start: { x: cx, y: toNative(y + size / 2) },
-        end: { x: cx + 14, y: toNative(y + size / 2) },
-        thickness: 1.2,
+        start: { x: sx, y: toNative(y + 4.5) },
+        end: { x: sx + 12, y: toNative(y + 4.5) },
+        thickness: item.dashed ? 0.8 : 1.1,
         color: item.color,
-        dashArray: item.dashed ? [3, 2] : undefined,
+        dashArray: item.dashed ? [2.5, 2] : undefined,
       });
     } else {
       ctx.page.drawRectangle({
-        x: cx,
-        y: toNative(y + size),
-        width: 14,
-        height: size,
+        x: sx,
+        y: toNative(y + 8),
+        width: 7,
+        height: 7,
         color: item.color,
       });
     }
     drawText(ctx.page, item.label, {
-      font: ctx.fonts.sansRegular,
+      font: ctx.fonts.sansSemibold,
       size,
-      color: ctx.dark ? C.offWhite : C.darkText,
-      x: cx + 18,
+      color: ctx.dark ? C.offWhite : C.gray,
+      x: sx + 16,
       y,
       maxWidth: 140,
     });
-    cx += 18 + textWidth(item.label, ctx.fonts.sansRegular, size) + 14;
-  }
+    cx = sx + 100;
+  });
 }
 
 /** Hinweisbox; y = Oberkante, Rückgabe = Unterkante (Top-Left). */
