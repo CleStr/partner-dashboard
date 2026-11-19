@@ -439,6 +439,12 @@ function CompleteResultSection({ result }: { result: ScoringResult }) {
         Größenklasse; Gesamtindex nur mit vorhandenem Modul-1-Wert (Anker). Berechnet am{' '}
         {new Date(result.computedAt).toLocaleString('de-DE')}.
       </p>
+      <p className="muted" style={{ marginTop: 0 }}>
+        <strong>Hinweis:</strong> Diese Modulwerte (1–3) werden automatisch beim Laden der
+        Daten lokal im Browser berechnet — unabhängig von der KI-Jury-Auswertung
+        (&bdquo;Gesamtauswertung durchführen&ldquo;), die zusätzlich die Jury-Begründungen
+        erzeugt. Modul 3 ist provisorisch (§12).
+      </p>
 
       <div className="gesamtergebnis-stats">
         <div className="gesamtergebnis-stat">

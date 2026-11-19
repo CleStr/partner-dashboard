@@ -18,7 +18,7 @@ export interface LlmConfig {
 
 export const LLM_DEFAULTS: LlmConfig = {
   proxyUrl: import.meta.env.VITE_LLM_PROXY_URL ?? '',
-  model: import.meta.env.VITE_LLM_MODEL ?? 'deepseek-ai/DeepSeek-V4.1-Flash',
+  model: import.meta.env.VITE_LLM_MODEL ?? 'deepseek-ai/DeepSeek-V4-Flash-0731',
 };
 
 export const API_KEY_INVALID_MESSAGE =
