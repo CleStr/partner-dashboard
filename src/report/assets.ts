@@ -23,6 +23,8 @@ export interface ReportAssets {
   iaoLight: Uint8Array | null;
   /** Porträt Prof. Hölzle (Vorwort-Seite, PNG) */
   hoenzle: Uint8Array | null;
+  /** Cover-Hintergrundfoto (PNG) */
+  coverBg: Uint8Array | null;
 }
 
 const FONT_FILES = {
@@ -88,17 +90,18 @@ export async function loadReportAssets(): Promise<ReportAssets> {
   const base = import.meta.env.BASE_URL ?? '/';
   const [sansLight, sansRegular, sansSemibold, sansBold, serifRegular, serifSemibold, serifBold] =
     await Promise.all(Object.values(FONT_FILES).map((f) => fetchBytes(base + f)));
-  const [top100Dark, top100Light, iaoDark, iaoLight, hoenzle] = await Promise.all([
+  const [top100Dark, top100Light, iaoDark, iaoLight, hoenzle, coverBg] = await Promise.all([
     rasterizeSvg(base + 'top100-logo-dark.svg', 137, 137),
     rasterizeSvg(base + 'top100-logo.svg', 137, 137),
     rasterizeSvg(base + 'iao-dark.svg', 258, 72),
     rasterizeSvg(base + 'iao.svg', 258, 72),
     fetchBytes(base + 'hoenzle.png'),
+    fetchBytes(base + 'cover-bg.png'),
   ]);
   return {
     sansLight, sansRegular, sansSemibold, sansBold,
     serifRegular, serifSemibold, serifBold,
     top100Dark, top100Light, iaoDark, iaoLight,
-    hoenzle,
+    hoenzle, coverBg,
   };
 }

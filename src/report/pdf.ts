@@ -82,6 +82,8 @@ export interface RadarAxis {
   top10?: number | null;
   /** Anker-Override für das Achsenlabel (Vorlage S. 4: linksbündig trotz linker Position). */
   labelAnchor?: 'left' | 'right' | 'center';
+  /** Feinkorrektur der Label-Position in pt (positiv = tiefer); Baseline-Kalibrierung gegen Vorlage. */
+  labelDy?: number;
 }
 
 export interface LegendItem {
@@ -209,15 +211,15 @@ export function drawKicker(ctx: PageContext, text: string, y = 74): number {
     size: 9.5,
     color: ctx.dark ? C.goldLight : C.gold,
     x: MARGIN,
-    y,
+    y: y - 0.14,
     maxWidth: CONTENT_W,
   });
 }
 
 /**
- * Hauptüberschrift in Serif. Die Glyphen-Box beginnt unabhängig von der
- * Schriftgröße bei y=87.4 (3pt unter dem Kicker), damit Kicker und H1 nie
- * überlappen; der y-Parameter wird daher ignoriert. Leading nach Vorlage.
+ * Hauptüberschrift in Serif. Glyphen-Oberkante bei 90 (Vorlage), unabhängig
+ * von der Schriftgröße; der y-Parameter wird daher ignoriert. Leading nach
+ * Vorlage.
  */
 export function drawH1(
   ctx: PageContext,
@@ -230,13 +232,35 @@ export function drawH1(
     size,
     color: ctx.dark ? C.white : C.darkText,
     x: MARGIN,
-    y: 87.4 + 0.287 * size,
+    y: 90 - 0.015 * size,
     maxWidth: CONTENT_W,
     leading: size * (size >= 40 ? 1.136 : 1.067),
   });
 }
 
-/** Fußzeile: Seitenzahl · Sektion · rechtsbündiger Text; Trennlinie davor (Vorlage). */
+/** Kürzt Text auf eine Zeile mit Auslassungszeichen, falls er maxWidth überschreitet. */
+export function fitOneLine(
+  text: string,
+  font: PDFFont,
+  size: number,
+  maxWidth: number,
+): string {
+  if (textWidth(text, font, size) <= maxWidth) return text;
+  const ellipsis = '…';
+  let lo = 0;
+  let hi = text.length;
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2);
+    if (textWidth(text.slice(0, mid) + ellipsis, font, size) <= maxWidth) {
+      lo = mid;
+    } else {
+      hi = mid - 1;
+    }
+  }
+  return text.slice(0, lo) + ellipsis;
+}
+
+/** Fußzeile: Seitenzahl · Sektion · Rechtstext; Trennlinie davor (Vorlage). */
 export function drawFooter(
   ctx: PageContext,
   pageNo: number,
@@ -250,18 +274,18 @@ export function drawFooter(
     thickness: 0.5,
     color: ctx.dark ? C.goldLight : C.darkText,
   });
-  const base = { font: ctx.fonts.sansRegular, size: 8, color, y: 800 };
-  drawText(ctx.page, String(pageNo).padStart(2, '0'), {
+  const base = { font: ctx.fonts.sansRegular, size: 8, color, y: 799.88 };
+  drawText(ctx.page, String(pageNo), {
     ...base,
     x: 57,
     maxWidth: 40,
   });
-  drawText(ctx.page, section, { ...base, x: 111, maxWidth: 260 });
-  drawText(ctx.page, right, {
+  drawText(ctx.page, section, { ...base, x: 111, maxWidth: 230 });
+  const rightW = PAGE_W - MARGIN - 348.88;
+  drawText(ctx.page, fitOneLine(right, ctx.fonts.sansRegular, 8, rightW), {
     ...base,
-    x: MARGIN,
-    maxWidth: CONTENT_W,
-    align: 'right',
+    x: 348.88,
+    maxWidth: rightW,
   });
 }
 
@@ -490,7 +514,7 @@ export function drawVerticalIndexBar(
       height: 3,
       color,
     });
-    const cursor = pushDown ? my + 9 : my - 6.1;
+    const cursor = pushDown ? my + 9 : my - 3.1;
     drawText(ctx.page, label, {
       font: ctx.fonts.sansSemibold,
       size: 10,
@@ -535,8 +559,9 @@ export function drawRadar(ctx: PageContext, opts: RadarOptions): void {
   if (n < 3) return;
 
   const ncy = toNative(cy);
-  // Achse 0 zeigt nach OBEN; Winkel verlaufen im Uhrzeigersinn.
-  const angle = (i: number): number => ((90 + (i * 360) / n) * Math.PI) / 180;
+  // Achse 0 zeigt nach OBEN; Winkel verlaufen GEGEN den Uhrzeigersinn
+  // (Vorlage: erstes Feld links oben, im Uhrzeigersinn von oben gelesen).
+  const angle = (i: number): number => ((90 - (i * 360) / n) * Math.PI) / 180;
   const vertex = (i: number, r: number): [number, number] => {
     const a = angle(i);
     return [cx + r * Math.cos(a), ncy + r * Math.sin(a)];
@@ -574,7 +599,7 @@ export function drawRadar(ctx: PageContext, opts: RadarOptions): void {
     });
   }
 
-  // TOP-100-Serie: solide grün mit 3,6pt-Quadraten an den Vertices
+  // TOP-100-Serie: solide grün mit 3,6pt-Kreisen an den Vertices (Vorlage)
   if (axes.every((ax) => ax.benchmark != null)) {
     const pts = axes.map((ax, i) =>
       vertex(i, ((ax.benchmark ?? 0) / 100) * radius),
@@ -586,11 +611,10 @@ export function drawRadar(ctx: PageContext, opts: RadarOptions): void {
       borderWidth: 1.1,
     });
     for (const [qx, qy] of pts) {
-      ctx.page.drawRectangle({
-        x: qx - 1.8,
-        y: toNative(qy + 1.8),
-        width: 3.6,
-        height: 3.6,
+      ctx.page.drawCircle({
+        x: qx,
+        y: toNative(qy),
+        size: 1.8,
         color: dark ? C.benchmarkLineDark : C.green,
       });
     }
@@ -656,8 +680,8 @@ export function drawRadar(ctx: PageContext, opts: RadarOptions): void {
         x = lx - w;
       }
       x = Math.max(MARGIN, Math.min(x, PAGE_W - MARGIN - w));
-      const lineH = labelSize * 1.45;
-      const yTop = ly - labelSize / 2 - (lines.length - 1 - li) * lineH;
+      const lineH = 10.0;
+      const yTop = ly - labelSize / 2 - (lines.length - 1 - li) * lineH + (axes[i].labelDy ?? 0);
       drawText(ctx.page, line, {
         font: ctx.fonts.sansSemibold,
         size: labelSize,
@@ -686,8 +710,8 @@ export function drawLegend(
     const sx = symbolXs ? symbolXs[i] : cx;
     if (item.dashed || item.line) {
       ctx.page.drawLine({
-        start: { x: sx, y: toNative(y + 4.5) },
-        end: { x: sx + 12, y: toNative(y + 4.5) },
+        start: { x: sx, y: toNative(y + 4.65) },
+        end: { x: sx + 12, y: toNative(y + 4.65) },
         thickness: item.dashed ? 0.8 : 1.1,
         color: item.color,
         dashArray: item.dashed ? [2.5, 2] : undefined,
@@ -695,7 +719,7 @@ export function drawLegend(
     } else {
       ctx.page.drawRectangle({
         x: sx,
-        y: toNative(y + 8),
+        y: toNative(y + 8.15),
         width: 7,
         height: 7,
         color: item.color,

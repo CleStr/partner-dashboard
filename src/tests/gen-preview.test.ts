@@ -70,6 +70,7 @@ describe('preview', () => {
       iaoDark: null,
       iaoLight: null,
       hoenzle: readFont('hoenzle.png'),
+      coverBg: readFont('cover-bg.png'),
     };
 
     const benchMap = computeBenchmarks(result, GESTALTUNGSFELDER);

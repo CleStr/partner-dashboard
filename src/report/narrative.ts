@@ -6,6 +6,7 @@ import type { ScoredCompany } from '../scoring/model';
 import type { ClassBenchmark } from '../scoring/benchmarks';
 import { GESTALTUNGSFELDER, type Gestaltungsfeld } from '../scoring/items';
 import { M2_INDICATORS } from '../scoring/config';
+import { M2_CATEGORIES, m2CategoryValue } from '../scoring/benchmarks';
 import { fmtPct } from '../components/scoring/format';
 
 /** Schwelle (Prozentpunkte) für „auf Augenhöhe mit den TOP 100". */
@@ -48,7 +49,7 @@ function gfLabelLong(gf: Gestaltungsfeld): string {
 /** Radar-Achsen-Label mit Zeilenumbruch (drawRadar unterstützt \n). */
 export function gfRadarLabel(gf: Gestaltungsfeld): string {
   switch (gf) {
-    case 'kunden_markt': return 'Kunden, Markt\nund Wettbewerb';
+    case 'kunden_markt': return 'Kunden, Markt und\nWettbewerb';
     case 'technologie': return 'Technologie und\nDigitalisierung';
     default: return gfLabelLong(gf);
   }
@@ -197,9 +198,10 @@ export function m1RadarNarrative(ctx: NarrativeContext): string {
   }
   const parts: string[] = [];
   if (onPar.length > 0) {
+    const onParWord = ['keinem', 'einem', 'zwei', 'drei', 'vier', 'fünf', 'sechs', 'sieben', 'acht'][onPar.length] ?? String(onPar.length);
     parts.push(`${onPar.length === GESTALTUNGSFELDER.length
       ? `${name} bewegt sich in allen acht Gestaltungsfeldern auf dem Niveau der TOP 100.`
-      : `In ${onPar.length} der acht Gestaltungsfelder bewegt sich ${name} auf dem Niveau der TOP 100: ${list(onPar)}.`}`);
+      : `In ${onParWord} der acht Gestaltungsfelder bewegt sich ${name} auf dem Niveau der TOP 100: ${list(onPar)}.`}`);
   }
   if (below.length > 0) {
     parts.push(`Entwicklungsbedarf zeigen ${below.length === 1 ? 'dagegen vor allem' : 'dagegen'} ${list(below)}.`);
@@ -229,7 +231,7 @@ export function gfDetailNarrative(gf: Gestaltungsfeld, input: GfNarrativeInput):
   return `Im Gestaltungsfeld ${gfLabelLong(gf)} erreichen Sie ${fmtPct(value)} und liegen damit ${Math.abs(diff)} Prozentpunkte unter dem TOP-100-Durchschnitt Ihrer Größenklasse (${fmtPct(top100)}). Dieses Feld gehört zu den Entwicklungsbereichen mit spürbarem Hebel für Ihren Innovationsindex.`;
 }
 
-/** Kennzahlen-Narrativ (S. 17): stärkste und schwächste M2-Indikatoren. */
+/** Kennzahlen-Narrativ (S. 21): stärkste und schwächste M2-Radar-Kategorien. */
 export function m2Narrative(ctx: NarrativeContext): string {
   const m2 = ctx.company.m2;
   if (!m2 || m2.indicators.length === 0) {
@@ -239,15 +241,20 @@ export function m2Narrative(ctx: NarrativeContext): string {
   if (covered.length === 0) {
     return 'Für die Innovationskennzahlen liegen derzeit keine vergleichbaren Werte vor. Die Kennzahlen fließen in den Innovationsindex ein, sobald sie vollständig erfasst sind.';
   }
-  const sorted = [...covered].sort((a, b) => (b.percentile ?? 0) - (a.percentile ?? 0));
-  const best = sorted[0];
-  const worst = sorted[sorted.length - 1];
-  const bestLabel = M2_INDICATORS.find((i) => i.key === best.key)?.label ?? best.label;
-  const worstLabel = M2_INDICATORS.find((i) => i.key === worst.key)?.label ?? worst.label;
+  // Kategorie-Werte (Perzentil-Skala 0–100) für die Radar-Achsen.
+  const catVals = M2_CATEGORIES
+    .map((cat) => ({ cat, value: m2CategoryValue(ctx.company, cat.key) }))
+    .filter((cv): cv is { cat: typeof cv.cat; value: number } => cv.value !== null)
+    .sort((a, b) => b.value - a.value);
+  if (catVals.length === 0) {
+    return 'Für die Innovationskennzahlen liegen derzeit keine vergleichbaren Werte vor. Die Kennzahlen fließen in den Innovationsindex ein, sobald sie vollständig erfasst sind.';
+  }
+  const best = catVals[0];
+  const worst = catVals[catVals.length - 1];
   const parts: string[] = [];
-  parts.push(`Von den erfassten Innovationskennzahlen erzielen Sie beim Indikator „${bestLabel}" mit Perzentil ${best.percentile} das stärkste Ergebnis im Vergleich Ihrer Größenklasse.`);
-  if (worst.key !== best.key) {
-    parts.push(`Den größten Entwicklungsbedarf zeigt der Indikator „${worstLabel}" (Perzentil ${worst.percentile}).`);
+  parts.push(`Von den erfassten Innovationskennzahlen erzielen Sie bei „${best.cat.label}" mit Perzentil ${Math.round(best.value)} das stärkste Ergebnis im Vergleich Ihrer Größenklasse.`);
+  if (worst.cat.key !== best.cat.key) {
+    parts.push(`Den größten Entwicklungsbedarf zeigt die Kategorie „${worst.cat.label}" (Perzentil ${Math.round(worst.value)}).`);
   }
   if (m2.coveredWeight < 1) {
     parts.push(`Hinweis: Aktuell fließen ${fmtPct(m2.coveredWeight * 100)} der Kennzahlengewichte in die Bewertung ein; fehlende Kennzahlen werden neutral behandelt.`);

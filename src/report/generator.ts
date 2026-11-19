@@ -14,13 +14,13 @@
 import { PDFDocument } from 'pdf-lib';
 import type { ScoredCompany } from '../scoring/model';
 import type { ClassBenchmark } from '../scoring/benchmarks';
+import { M2_CATEGORIES, m2CategoryValue } from '../scoring/benchmarks';
 import { GESTALTUNGSFELDER, m1ItemsByGf, type Gestaltungsfeld } from '../scoring/items';
-import { M2_INDICATORS } from '../scoring/config';
 import type { ReportAssets } from './assets';
 import {
-  C, MARGIN, CONTENT_W, PAGE_W, toNative,
+  C, MARGIN, CONTENT_W, PAGE_W, PAGE_H, toNative,
   embedFonts, newPage, drawKicker, drawH1, drawFooter, drawText,
-  drawPowerBar, drawRadar, drawLegend, drawHintBox, drawLogo,
+  drawRadar, drawLegend, drawHintBox, drawLogo,
   drawVerticalIndexBar, textWidth,
   type PageContext, type RadarAxis, type LegendItem,
 } from './pdf';
@@ -34,6 +34,7 @@ import { fmtPct } from '../components/scoring/format';
 
 export const REPORT_YEAR = 2026;
 const REPORT_TITLE = `Innovationsbilanz ${REPORT_YEAR}`;
+const footerRight = (name: string) => `${REPORT_TITLE} · ${name}`;
 
 export interface BuildReportOptions {
   /** Datum der Erstellung (ISO); Default: jetzt. */
@@ -159,7 +160,7 @@ function comparisonLegend(ctx: PageContext, x: number, y: number, symbolXs?: num
 // Seiten
 // ---------------------------------------------------------------------------
 
-/** S. 1: Cover (dunkel) — Logos, Titel, Firmenname, Autoren. */
+/** S. 1: Cover (dunkel) — Hintergrundfoto, Logos, Titel, Firmenname, Autoren. */
 async function pageCover(
   doc: PDFDocument,
   fonts: Awaited<ReturnType<typeof embedFonts>>,
@@ -170,40 +171,71 @@ async function pageCover(
   const ctx: PageContext = { doc, page, fonts, dark: true };
   const name = companyName(company);
 
-  // Logos oben
-  await drawLogo(ctx, assets?.top100Dark ?? null, MARGIN, 57, 40, 40);
-  await drawLogo(ctx, assets?.iaoDark ?? null, PAGE_W - MARGIN - 103, 57, 103, 28);
+  // Hintergrundfoto ganzseitig (Vorlage S. 1: Foto mit leichtem Überstand),
+  // Fallback: dunkler Grund (newPage zeichnet bereits schwarz).
+  if (assets?.coverBg) {
+    try {
+      const img = await doc.embedPng(assets.coverBg);
+      // Vorlage: Bild 629×876pt, Seite 595×842 → Überstand je ~17pt.
+      const overX = (img.width * (PAGE_H / img.height) - PAGE_W) / 2;
+      const overY = (img.height * (PAGE_W / img.width) - PAGE_H) / 2;
+      const w = PAGE_W + 2 * Math.max(0, overX);
+      const h = PAGE_H + 2 * Math.max(0, overY);
+      page.drawImage(img, {
+        x: -Math.max(0, overX),
+        y: toNative(PAGE_H + Math.max(0, overY)),
+        width: w,
+        height: h,
+      });
+    } catch {
+      // Bild defekt → dunkler Grund bleibt.
+    }
+  }
 
-  // Titelblock unten links (Vorlage S. 1: Titel 44pt Serif weiß, Firma 19pt goldLight).
-  // Auto-Fit: ab 44pt in 1pt-Schritten verkleinern, bis der Titel einzeilig in
-  // die Inhaltsbreite passt (unsere Serif ist breiter als Macklin).
+  // Logos: TOP100 oben links (Vorlage ~83×74pt), IAO unten links.
+  await drawLogo(ctx, assets?.top100Dark ?? null, MARGIN, 57, 83, 74);
+  await drawLogo(ctx, assets?.iaoDark ?? null, MARGIN, 784, 92, 24.5);
+
+  // Titelblock unten links (Vorlage S. 1: Titel 44pt Serif weiß, Firma 19pt
+  // goldLight). Auto-Fit: ab 44pt in 1pt-Schritten verkleinern, bis der Titel
+  // einzeilig in die Inhaltsbreite passt (unsere Serif ist breiter als Macklin).
   let titleSize = 44;
   while (titleSize > 36 && textWidth(REPORT_TITLE, fonts.serifRegular, titleSize) > CONTENT_W) {
     titleSize -= 1;
   }
+  // Gold-Balken über dem Titel (Vorlage S. 1).
+  page.drawRectangle({
+    x: MARGIN,
+    y: toNative(586 + 2.8),
+    width: 42,
+    height: 2.8,
+    color: C.gold,
+  });
   drawText(page, REPORT_TITLE, {
-    font: fonts.serifRegular, size: titleSize, color: C.white, x: MARGIN, y: 585,
+    font: fonts.serifRegular, size: titleSize, color: C.white, x: MARGIN,
+    y: 618 + 0.287 * titleSize,
     maxWidth: CONTENT_W,
   });
   drawText(page, name, {
-    font: fonts.serifRegular, size: 19, color: C.goldLight, x: MARGIN, y: 665.75,
+    font: fonts.serifRegular, size: 19, color: C.goldLight, x: MARGIN, y: 685.5,
     maxWidth: CONTENT_W,
   });
 
-  // Credits unten (Vorlage S. 1): links Institut, rechts Autoren (rechtsbündig)
+  // Credits unten (Vorlage S. 1): links Institut + IAO-Logo, rechts Autoren
+  // (rechtsbündig)
   drawText(page, 'Wissenschaftlich geleitet vom', {
-    font: fonts.sansRegular, size: 8, color: C.white, x: MARGIN, y: 764,
+    font: fonts.sansRegular, size: 8, color: C.white, x: MARGIN, y: 772.3,
   });
   drawText(page, 'Autorinnen und Autoren', {
-    font: fonts.sansRegular, size: 7, color: C.white, x: MARGIN, y: 764.75,
+    font: fonts.sansRegular, size: 7, color: C.white, x: MARGIN, y: 772,
     maxWidth: CONTENT_W, align: 'right',
   });
   drawText(page, 'Prof. Dr. habil. Katharina Hölzle', {
-    font: fonts.sansRegular, size: 7, color: C.white, x: MARGIN, y: 774.25,
+    font: fonts.sansRegular, size: 7, color: C.white, x: MARGIN, y: 781.5,
     maxWidth: CONTENT_W, align: 'right',
   });
   drawText(page, 'Dr. Christine Haller · Dr. Clemens Striebing', {
-    font: fonts.sansRegular, size: 7, color: C.white, x: MARGIN, y: 783.75,
+    font: fonts.sansRegular, size: 7, color: C.white, x: MARGIN, y: 791,
     maxWidth: CONTENT_W, align: 'right',
   });
 }
@@ -237,7 +269,7 @@ function pageToc(ctx: PageContext, company: ScoredCompany): void {
     });
     y += 30;
   }
-  drawFooter(ctx, 2, 'Überblick', name);
+  drawFooter(ctx, 2, 'Überblick', footerRight(name));
 }
 
 /** S. 3: Vorwort (statischer Text aus der Vorlage). */
@@ -282,7 +314,7 @@ async function pageForeword(
   drawText(ctx.page, 'Katharina Hölzle', {
     font: ctx.fonts.sansBold, size: 8.5, color: C.darkText, x: MARGIN, y: sigY + 59.5,
   });
-  drawFooter(ctx, 3, 'Vorwort', name);
+  drawFooter(ctx, 3, 'Vorwort', footerRight(name));
 }
 
 /** S. 4: Management Summary — Thermometer, Dreiecks-Radar, Narrative. */
@@ -291,12 +323,12 @@ function pageSummary(ctx: PageContext, company: ScoredCompany, bench: ClassBench
   drawKicker(ctx, 'Management Summary');
   drawH1(ctx, `Ergebnisse von\n${name}`, 90);
 
-  // Kicker-Labels nebeneinander (Vorlage: beide 9.5pt gold Bold bei y=186)
+  // Kicker-Labels nebeneinander (Vorlage: beide 9.5pt gold Bold, bbox top 186)
   drawText(ctx.page, 'Ihr Gesamtscore', {
-    font: ctx.fonts.sansBold, size: 9.5, color: C.gold, x: MARGIN, y: 186,
+    font: ctx.fonts.sansBold, size: 9.5, color: C.gold, x: MARGIN, y: 185.86,
   });
   drawText(ctx.page, 'Ihre Innovationsanalyse im Überblick', {
-    font: ctx.fonts.sansBold, size: 9.5, color: C.gold, x: 300, y: 186,
+    font: ctx.fonts.sansBold, size: 9.5, color: C.gold, x: 300, y: 185.86,
   });
 
   // Linke Spalte: Thermometer + Großzahl (Vorlage S. 4)
@@ -308,11 +340,11 @@ function pageSummary(ctx: PageContext, company: ScoredCompany, bench: ClassBench
   });
   // Großzahl an der Fill-Oberkante ausrichten, aber unterhalb der Marker-Labels halten
   const numberCursor = bar.fillTop !== null
-    ? Math.min(Math.max(bar.fillTop - 46, bar.lowestLabelBottom + 6 + 18.4), 400)
+    ? Math.min(Math.max(bar.fillTop + 20.6, bar.lowestLabelBottom + 24.4), 400)
     : 252;
   drawBigNumber(ctx, total, 132.7, numberCursor, 64, C.gold);
   drawText(ctx.page, 'Innovationsindex Ihres Unternehmens', {
-    font: ctx.fonts.sansSemibold, size: 10, color: C.gray, x: 132.7, y: numberCursor + 98.2,
+    font: ctx.fonts.sansSemibold, size: 10, color: C.gray, x: 132.7, y: numberCursor + 42.2,
   });
 
   // Rechte Spalte: Dreiecks-Radar (Vorlage S. 4: Zentrum (410,360), r=112)
@@ -320,12 +352,12 @@ function pageSummary(ctx: PageContext, company: ScoredCompany, bench: ClassBench
   drawRadar(ctx, {
     cx: 410, cy: 360, radius: 112, labelSize: 10,
     axes: [
-      { label: 'Innovationsmanagement', value: mods.m1, benchmark: bench?.m1Mean ?? null, top10: bench?.m1Top10 ?? null },
-      { label: 'TOP-Innovation', value: mods.m3, benchmark: bench?.m3Mean ?? null, top10: bench?.m3Top10 ?? null, labelAnchor: 'left' },
-      { label: 'Innovationskennzahlen', value: mods.m2, benchmark: bench?.m2Mean ?? null, top10: bench?.m2Top10 ?? null },
+      { label: 'Innovationsmanagement', value: mods.m1, benchmark: bench?.m1Mean ?? null, top10: bench?.m1Top10 ?? null, labelDy: 4.74 },
+      { label: 'Innovationskennzahlen', value: mods.m2, benchmark: bench?.m2Mean ?? null, top10: bench?.m2Top10 ?? null, labelDy: 4.85 },
+      { label: 'TOP-Innovation', value: mods.m3, benchmark: bench?.m3Mean ?? null, top10: bench?.m3Top10 ?? null, labelAnchor: 'left', labelDy: 4.85 },
     ],
   });
-  comparisonLegend(ctx, MARGIN, 472, [300, 400, 480]);
+  comparisonLegend(ctx, MARGIN, 471.85, [300, 400, 480]);
 
   // Trennlinie (Vorlage S. 4)
   ctx.page.drawLine({
@@ -335,13 +367,13 @@ function pageSummary(ctx: PageContext, company: ScoredCompany, bench: ClassBench
   });
 
   drawText(ctx.page, 'Ihre Ergebnisse', {
-    font: ctx.fonts.sansSemibold, size: 10.5, color: C.darkText, x: MARGIN, y: 560,
+    font: ctx.fonts.sansSemibold, size: 10.5, color: C.darkText, x: MARGIN, y: 559.85,
   });
   drawText(ctx.page, summaryNarrative(nctx), {
-    font: ctx.fonts.sansLight, size: 10.5, color: C.darkText, x: MARGIN, y: 577.5,
+    font: ctx.fonts.sansLight, size: 10.5, color: C.darkText, x: MARGIN, y: 577.35,
     maxWidth: 284, leading: 15.5,
   });
-  drawFooter(ctx, 4, 'Management Summary', name);
+  drawFooter(ctx, 4, 'Management Summary', footerRight(name));
 }
 
 /** S. 5: Hebel-Seite — Ausblick auf das Folgejahr. */
@@ -364,7 +396,7 @@ function pageLever(ctx: PageContext, company: ScoredCompany, nctx: NarrativeCont
     font: ctx.fonts.sansRegular, size: 10.5, color: C.darkText, x: MARGIN, y: 360,
     maxWidth: CONTENT_W,
   });
-  drawFooter(ctx, 5, 'Management Summary', name);
+  drawFooter(ctx, 5, 'Management Summary', footerRight(name));
 }
 
 /** S. 6: TOP 100 in Zahlen (statisch, Jahreszahlen angepasst). */
@@ -395,7 +427,7 @@ function pageTop100Numbers(ctx: PageContext, company: ScoredCompany): void {
     font: ctx.fonts.sansRegular, size: 9.5, color: C.gray, x: 400, y: 448,
   });
 
-  drawFooter(ctx, 6, 'Management Summary', name);
+  drawFooter(ctx, 6, 'Management Summary', footerRight(name));
 }
 
 /** S. 7: Methodik-Hero (dunkel, statisch). */
@@ -406,7 +438,7 @@ function pageMethodHero(ctx: PageContext, company: ScoredCompany): void {
   drawText(ctx.page, 'Die wissenschaftliche Grundlage Ihrer Innovationsbilanz', {
     font: ctx.fonts.sansRegular, size: 11, color: C.gray, x: MARGIN, y: 200,
   });
-  drawFooter(ctx, 7, 'Methodik der Innovationsanalyse', name);
+  drawFooter(ctx, 7, 'Methodik der Innovationsanalyse', footerRight(name));
 }
 
 /** S. 8: Methodik — Der Innovationsindex und die drei Module (statisch). */
@@ -448,7 +480,7 @@ function pageMethod(ctx: PageContext, company: ScoredCompany): void {
     });
     y = end + 24;
   }
-  drawFooter(ctx, 8, 'Methodik der Innovationsanalyse', name);
+  drawFooter(ctx, 8, 'Methodik der Innovationsanalyse', footerRight(name));
 }
 
 /** S. 9: Erläuterungen und Interpretationshilfe (statisch). */
@@ -514,7 +546,7 @@ function pageLegendNotes(ctx: PageContext, company: ScoredCompany): void {
       font: ctx.fonts.sansRegular, size: 10, color: C.darkText, x: MARGIN, y: pbHeadingY + 18,
       maxWidth: CONTENT_W,
     });
-  drawFooter(ctx, 9, 'Methodik der Innovationsanalyse', name);
+  drawFooter(ctx, 9, 'Methodik der Innovationsanalyse', footerRight(name));
 }
 
 /** S. 10: Innovationsindex-Hero (dunkel) — Thermometer + Großzahl + Narrative. */
@@ -540,7 +572,7 @@ function pageIndexHero(ctx: PageContext, company: ScoredCompany, bench: ClassBen
     font: ctx.fonts.sansLight, size: 10.5, color: C.white, x: MARGIN, y: 712.4,
     maxWidth: 341, leading: 15.5,
   });
-  drawFooter(ctx, 10, 'Ihr Ergebnis der Innovationsanalyse', name);
+  drawFooter(ctx, 10, 'Ihr Ergebnis der Innovationsanalyse', footerRight(name));
 }
 
 /** S. 11: Ergebnis der 3 Module — Thermometer je Modul (Vorlage S. 11). */
@@ -586,8 +618,20 @@ function pageModules(ctx: PageContext, company: ScoredCompany, bench: ClassBench
     font: ctx.fonts.sansLight, size: 10.5, color: C.darkText, x: MARGIN, y: 635.5,
     maxWidth: 283, leading: 15.5,
   });
-  drawFooter(ctx, 11, 'Innovationsanalyse', name);
+  drawFooter(ctx, 11, 'Innovationsanalyse', footerRight(name));
 }
+
+/** Baseline-Feinkorrektur der Radar-Labels S. 12 (Vermessung Vorlage S. 12). */
+const GF_RADAR_LABEL_DY: Record<string, number> = {
+  kunden_markt: -5.26,
+  open_innovation: -0.2,
+  strategie: -0.2,
+  kultur: -0.2,
+  planung: -0.2,
+  organisation: -0.2,
+  technologie: 4.8,
+  kompetenz: 4.85,
+};
 
 /** S. 12: Innovationsmanagement-Radar (8 GFs, Vorlage S. 12). */
 function pageRadar(ctx: PageContext, company: ScoredCompany, bench: ClassBenchmark | null, nctx: NarrativeContext): void {
@@ -597,16 +641,18 @@ function pageRadar(ctx: PageContext, company: ScoredCompany, bench: ClassBenchma
 
   const axes: RadarAxis[] = GESTALTUNGSFELDER.map((g) => {
     const b = gfBenchmark(bench, g.key);
+    const labelDy = GF_RADAR_LABEL_DY[g.key] ?? 0;
     return {
       label: gfRadarLabel(g.key),
       value: gfValue(company, g.key),
       benchmark: b.top100,
       top10: b.top10,
+      labelDy,
     };
   });
   drawRadar(ctx, { cx: 297.6, cy: 405, radius: 132, axes, dark: false, labelSize: 10 });
 
-  comparisonLegend(ctx, MARGIN, 592, [56.7, 156.7, 256.7]);
+  comparisonLegend(ctx, MARGIN, 591.85, [56.7, 156.7, 256.7]);
   // Trennlinie (Vorlage S. 12: y=616)
   ctx.page.drawLine({
     start: { x: MARGIN, y: toNative(616) },
@@ -614,13 +660,13 @@ function pageRadar(ctx: PageContext, company: ScoredCompany, bench: ClassBenchma
     thickness: 0.5, color: C.frame,
   });
   drawText(ctx.page, 'Ihr Ergebnis', {
-    font: ctx.fonts.sansSemibold, size: 10.5, color: C.darkText, x: MARGIN, y: 632,
+    font: ctx.fonts.sansSemibold, size: 10.5, color: C.darkText, x: MARGIN, y: 631.9,
   });
   drawText(ctx.page, m1RadarNarrative(nctx), {
-    font: ctx.fonts.sansLight, size: 10.5, color: C.darkText, x: MARGIN, y: 649.5,
+    font: ctx.fonts.sansLight, size: 10.5, color: C.darkText, x: MARGIN, y: 649.4,
     maxWidth: 276, leading: 15.5,
   });
-  drawFooter(ctx, 12, 'Innovationsanalyse', name);
+  drawFooter(ctx, 12, 'Innovationsanalyse', footerRight(name));
 }
 
 /** S. 13–20: Gestaltungsfeld-Details (1 GF pro Vollseite, Vorlage S. 13). */
@@ -747,51 +793,56 @@ function pageGfDetail(
   }
 
   // Legende (Vorlage S. 13: feste Positionen, y=617)
-  comparisonLegend(ctx, MARGIN, 617, [56.7, 156.7, 256.7]);
+  comparisonLegend(ctx, MARGIN, 615.85, [56.7, 156.7, 256.7]);
 
   // Narrative unten (Vorlage: 'Ihr Ergebnis' Baseline 647.7, Text schmal)
   drawText(ctx.page, 'Ihr Ergebnis', {
     font: ctx.fonts.sansSemibold, size: 10.5, color: C.darkText,
-    x: MARGIN, y: 640,
+    x: MARGIN, y: 639.85,
   });
   const input: GfNarrativeInput = { gf, value, top100: gfBench.top100, top10: gfBench.top10 };
   drawText(ctx.page, gfDetailNarrative(gf, input), {
     font: ctx.fonts.sansLight, size: 10.5, color: C.darkText,
-    x: MARGIN, y: 657.5, maxWidth: 280,
+    x: MARGIN, y: 657.35, maxWidth: 280,
   });
-  drawFooter(ctx, pageNo, 'Innovationsanalyse', name);
+  drawFooter(ctx, pageNo, 'Innovationsanalyse', footerRight(name));
 }
 
-/** S. 17: Innovationskennzahlen — 9 Indikatoren als Balken. */
-function pageM2(ctx: PageContext, company: ScoredCompany, nctx: NarrativeContext): void {
+/** Baseline-Feinkorrektur der Radar-Labels S. 21 (Vermessung Vorlage S. 14, Achse 0). */
+const M2_RADAR_LABEL_DY: Record<string, number> = {
+  marktneuheiten: -5.26,
+};
+
+/** S. 21: Innovationskennzahlen — Radar über 5 Kategorien (Vorlage S. 14). */
+function pageM2(ctx: PageContext, company: ScoredCompany, bench: ClassBenchmark | null, nctx: NarrativeContext): void {
   const name = companyName(company);
   drawKicker(ctx, 'Innovationsanalyse');
   drawH1(ctx, 'Innovationskennzahlen', 90, 30);
 
-  const m2 = company.m2;
-  const indicators = m2?.indicators ?? [];
-  let y = 200;
-  for (const ind of indicators) {
-    const label = M2_INDICATORS.find((i) => i.key === ind.key)?.label ?? ind.label;
-    drawText(ctx.page, label, {
-      font: ctx.fonts.sansRegular, size: 9.5, color: C.darkText, x: MARGIN, y: y + 12,
-      maxWidth: CONTENT_W - 60,
-    });
-    drawPowerBar(ctx, {
-      x: MARGIN, y, width: CONTENT_W, height: 6, value: ind.percentile,
-      label: '', valueText: ind.percentile !== null ? `P${Math.round(ind.percentile)}` : '–',
-    });
-    y += 34;
-  }
-  comparisonLegend(ctx, MARGIN, 592, [56.7, 156.7, 256.7]);
+  const axes: RadarAxis[] = M2_CATEGORIES.map((cat) => ({
+    label: cat.key === 'verbesserungen' ? 'Innovative\nVerbesserungen' : cat.label,
+    value: m2CategoryValue(company, cat.key),
+    benchmark: bench?.m2CategoryMeans?.[cat.key] ?? null,
+    top10: bench?.m2CategoryTop10s?.[cat.key] ?? null,
+    labelDy: M2_RADAR_LABEL_DY[cat.key] ?? 0,
+  }));
+  drawRadar(ctx, { cx: 297.6, cy: 405, radius: 132, axes, dark: false, labelSize: 10 });
+
+  comparisonLegend(ctx, MARGIN, 591.85, [56.7, 156.7, 256.7]);
+  // Trennlinie (Vorlage S. 14: y=616)
+  ctx.page.drawLine({
+    start: { x: MARGIN, y: toNative(616) },
+    end: { x: 538.6, y: toNative(616) },
+    thickness: 0.5, color: C.frame,
+  });
   drawText(ctx.page, 'Ihr Ergebnis', {
-    font: ctx.fonts.sansSemibold, size: 11, color: C.darkText, x: MARGIN, y: 632,
+    font: ctx.fonts.sansSemibold, size: 10.5, color: C.darkText, x: MARGIN, y: 631.9,
   });
   drawText(ctx.page, m2Narrative(nctx), {
-    font: ctx.fonts.sansRegular, size: 10.5, color: C.darkText, x: MARGIN, y: 649.5,
-    maxWidth: CONTENT_W,
+    font: ctx.fonts.sansLight, size: 10.5, color: C.darkText, x: MARGIN, y: 649.4,
+    maxWidth: CONTENT_W, leading: 15.5,
   });
-  drawFooter(ctx, 21, 'Innovationsanalyse', name);
+  drawFooter(ctx, 21, 'Innovationsanalyse', footerRight(name));
 }
 
 /** S. 18: TOP-Innovation. */
@@ -818,7 +869,7 @@ function pageTopInnovation(ctx: PageContext, company: ScoredCompany, nctx: Narra
     'Hinweis: Das Modul TOP-Innovation wird derzeit auf Basis der Wirkungsstufe (STR_21) vorläufig bewertet. Die finale Rubrik ist noch nicht festgelegt; der Wert kann sich daher noch ändern.',
     720
   );
-  drawFooter(ctx, 22, 'Innovationsanalyse', name);
+  drawFooter(ctx, 22, 'Innovationsanalyse', footerRight(name));
 }
 
 /** S. 19: Entwicklungspotenziale. */
@@ -830,7 +881,7 @@ function pagePotentials(ctx: PageContext, company: ScoredCompany, nctx: Narrativ
     font: ctx.fonts.sansRegular, size: 10.5, color: C.darkText, x: MARGIN, y: 160,
     maxWidth: CONTENT_W,
   });
-  drawFooter(ctx, 23, 'Innovationsanalyse', name);
+  drawFooter(ctx, 23, 'Innovationsanalyse', footerRight(name));
 }
 
 /** S. 20: Kontakt + Disclaimer. */
@@ -878,7 +929,7 @@ function pageContact(ctx: PageContext, company: ScoredCompany, createdAt: Date):
       font: ctx.fonts.sansRegular, size: 8.5, color: C.gray, x: MARGIN, y: 750,
       maxWidth: CONTENT_W,
     });
-  drawFooter(ctx, 24, REPORT_TITLE, name);
+  drawFooter(ctx, 24, REPORT_TITLE, footerRight(name));
 }
 
 /** S. 25: Rückseite (dunkel, statisch). */
@@ -896,7 +947,7 @@ function pageBack(ctx: PageContext, company: ScoredCompany): void {
     font: ctx.fonts.sansRegular, size: 9, color: C.goldLight, x: MARGIN, y: 428,
     maxWidth: CONTENT_W, align: 'center',
   });
-  drawFooter(ctx, 25, REPORT_TITLE, name);
+  drawFooter(ctx, 25, REPORT_TITLE, footerRight(name));
 }
 
 // ---------------------------------------------------------------------------
@@ -1015,7 +1066,7 @@ export async function buildReport(
   {
     const page = newPage(doc);
     const ctx: PageContext = { doc, page, fonts, dark: false };
-    pageM2(ctx, company, nctx);
+    pageM2(ctx, company, benchmark, nctx);
   }
 
   {

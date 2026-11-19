@@ -106,7 +106,7 @@ export function buildLogbook(config: ScoringConfig, result: ScoringResult | null
     title: '3. Modul 1 — verwendete Variablen (Gestaltungsfelder)',
     paragraphs: [
       `Modul 1 umfasst ${M1_ITEMS.length} Items auf ${GESTALTUNGSFELDER.length} Gestaltungsfeldern. Alle Items sind score-relevant und gehen in den Modul-1-Score ein.`,
-      'Skalentypen: likert5 (Standard: 5 = „in sehr hohem Maße" … 1 = „gar nicht"), likert5_entwicklung (Entwicklungsprozess: abweichende Rekodierung, s. Abschnitt 4), binary (Ja/Nein).',
+      'Skalentypen: likert5 (Standard: 5 = „in sehr hohem Maße" … 1 = „gar nicht"), likert5_entwicklung (Entwicklungsprozess: abweichende Rekodierung, s. Abschnitt 6), binary (Ja/Nein).',
     ],
     table: {
       head: ['Gestaltungsfeld', 'Anzahl Items', 'Variablen (new_name)'],
@@ -193,6 +193,8 @@ export function buildLogbook(config: ScoringConfig, result: ScoringResult | null
       'Modul-2-Score = gewichtetes Mittel der Perzentilränge (Gewichte s. Abschnitt 4).',
       'Fehlende Indikatoren werden ausgeschlossen; die Gewichte der vorhandenen Indikatoren werden auf Summe 1 normiert (coveredWeight).',
       'Firmen ohne Größenklasse (Mitarbeitendenzahl fehlt/ungültig) erhalten keinen Modul-2-Score.',
+      'Nur Anzeige, ohne Score-Einfluss: Das M2-Radar im PDF fasst die 9 Indikatoren zu 5 Kategorien zusammen (Marktneuheiten: WIR_01+WIR_02 · Innovative Verbesserungen: WIR_03+WIR_04 · Sortimentsneuheiten: WIR_05+WIR_06 · Unveränderte Produkte: WIR_07+WIR_08 · Patente: PATENTE). Kategorie-Wert = gewichteter Mittelwert der Indikator-Perzentile je Kategorie (Gewichte normiert auf die Kategorie-Summe).',
+      'Nur Anzeige, ohne Score-Einfluss: Benchmarks (Ø Gesamtindex der Klasse als TOP-100-Proxy, Ø der 10 besten Firmen der Klasse als TOP-10-Ø je Modul) werden ausschließlich innerhalb der Größenklasse aus der bewerteten Menge berechnet und dienen im PDF/Bericht nur als Vergleichsgröße.',
     ],
   });
 

@@ -10,6 +10,37 @@ import type { ScoredCompany, ScoringResult } from './model';
 import type { SizeClass } from './items';
 import { activeWeightModel } from './config';
 import { M1_ITEMS } from './items';
+import { M2_INDICATORS } from './config';
+
+/** M2-Radar-Kategorien: Indikator-Keys je Kategorie (Reihenfolge = Radar-Achsen). */
+export const M2_CATEGORIES: { key: string; label: string; indicators: string[] }[] = [
+  { key: 'marktneuheiten', label: 'Marktneuheiten', indicators: ['WIR_01', 'WIR_02'] },
+  { key: 'verbesserungen', label: 'Innovative Verbesserungen', indicators: ['WIR_03', 'WIR_04'] },
+  { key: 'sortiment', label: 'Sortimentsneuheiten', indicators: ['WIR_05', 'WIR_06'] },
+  { key: 'unveraendert', label: 'Unveränderte Produkte', indicators: ['WIR_07', 'WIR_08'] },
+  { key: 'patente', label: 'Patente', indicators: ['PATENTE'] },
+];
+
+/**
+ * Kategorie-Wert einer Firma: gewichteter Mittelwert der Indikator-PERZENTILE
+ * je Kategorie (Gewichte aus M2_INDICATORS, normiert auf die Kategorie-Summe).
+ * Liefert null, wenn kein Indikator der Kategorie einen Perzentilwert hat.
+ */
+export function m2CategoryValue(company: ScoredCompany, categoryKey: string): number | null {
+  const cat = M2_CATEGORIES.find((c) => c.key === categoryKey);
+  if (!cat || !company.m2) return null;
+  let sum = 0;
+  let wSum = 0;
+  for (const key of cat.indicators) {
+    const ind = company.m2.indicators.find((i) => i.key === key);
+    if (!ind || ind.percentile === null) continue;
+    const w = M2_INDICATORS.find((i) => i.key === key)?.weight ?? 0;
+    if (w <= 0) continue;
+    sum += ind.percentile * w;
+    wSum += w;
+  }
+  return wSum > 0 ? sum / wSum : null;
+}
 
 export interface ClassBenchmark {
   sizeClass: SizeClass;
@@ -39,6 +70,10 @@ export interface ClassBenchmark {
   itemMeans: Record<string, number | null>;
   /** Ø je M1-Einzelitem der 10 besten Firmen der Klasse (TOP-10-Proxy) */
   itemTop10s: Record<string, number | null>;
+  /** Ø je M2-Radar-Kategorie in der Klasse (Perzentil-Skala 0–100) */
+  m2CategoryMeans: Record<string, number | null>;
+  /** Ø je M2-Radar-Kategorie der 10 besten Firmen der Klasse (TOP-10-Ø) */
+  m2CategoryTop10s: Record<string, number | null>;
 }
 
 /** Gesamtindex einer Firma im aktiven Modell (null = nicht bewertet). */
@@ -130,6 +165,22 @@ export function computeBenchmarks(
         : null;
     }
 
+    // M2-Radar-Kategorien: Ø und TOP-10-Ø der Perzentil-basierten Kategorie-Werte.
+    const m2CategoryMeans: Record<string, number | null> = {};
+    const m2CategoryTop10s: Record<string, number | null> = {};
+    for (const cat of M2_CATEGORIES) {
+      const vals = companies
+        .map((c) => m2CategoryValue(c, cat.key))
+        .filter((v): v is number => v !== null);
+      m2CategoryMeans[cat.key] = vals.length > 0
+        ? vals.reduce((a, b) => a + b, 0) / vals.length
+        : null;
+      const topVals = top10Of([...vals]);
+      m2CategoryTop10s[cat.key] = topVals.length > 0
+        ? topVals.reduce((a, b) => a + b, 0) / topVals.length
+        : null;
+    }
+
     benchmarks.set(sizeClass, {
       sizeClass,
       n: companies.length,
@@ -155,6 +206,8 @@ export function computeBenchmarks(
       gfTop10,
       itemMeans,
       itemTop10s,
+      m2CategoryMeans,
+      m2CategoryTop10s,
     });
   }
 
