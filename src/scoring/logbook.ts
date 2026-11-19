@@ -83,7 +83,7 @@ export function buildLogbook(config: ScoringConfig, result: ScoringResult | null
     ],
     bullets: [
       'Test-Datensätze werden anhand des Firmennamens erkannt (Muster unten) und von der Bewertung ausgeschlossen.',
-      'Dubletten: Bei mehrfachem normalisiertem Firmennamen gewinnt der erste Datensatz.',
+      'Dubletten: Firmen, die in mehreren Datensätzen/Dateien vorkommen (normalisierter Name, Groß/Klein- und Leerzeichen-Unterschiede werden ausgeglichen), werden datengetrieben aufgelöst. Pro Firma gewinnt genau ein Datensatz nach dieser Präferenz: (1) abgeschickter Fragebogen (Absende-Datum vorhanden) schlägt nicht abgeschickten Entwurf, (2) mehr beantwortete Modul-1-Items, (3) neueres Absende-Datum, (4) frühere Zeile im Upload. Beispiel: Eine nur begonnene, nicht abgeschickte Antwort in der neuen Befragung verliert gegen die vollständige abgeschickte Antwort derselben Firma aus der alten Befragung — unabhängig von der Upload-Reihenfolge.',
       'Keine Imputation: Fehlende Werte werden nicht ersetzt (§7.5).',
     ],
     table: {

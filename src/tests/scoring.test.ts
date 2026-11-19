@@ -417,6 +417,58 @@ describe('Fall 11: doppelt importierter Fragebogen', () => {
     expect(r.ranked.length).toBe(2);
     expect(r.quality.duplicates).toBe(1);
   });
+
+  it('abgeschickte Antwort gewinnt gegen nicht abgeschickten Stub — unabhängig von der Reihenfolge', () => {
+    const specs = (order: 'alt-zuerst' | 'neu-zuerst') =>
+      order === 'alt-zuerst'
+        ? [
+            { name: 'LABOKLIN', employees: '100', submitted: '2026-10-25 21:25:58', sourceFile: 'alt.csv' },
+            { name: 'Laboklin ', employees: '100', sourceFile: 'neu.csv' }, // Stub: kein Absende-Datum
+          ]
+        : [
+            { name: 'Laboklin ', employees: '100', sourceFile: 'neu.csv' }, // Stub zuerst
+            { name: 'LABOKLIN', employees: '100', submitted: '2026-10-25 21:25:58', sourceFile: 'alt.csv' },
+          ];
+
+    for (const order of ['alt-zuerst', 'neu-zuerst'] as const) {
+      const r = run(specs(order));
+      const winner = companyByName(r, 'LABOKLIN');
+      const loser = companyByName(r, 'Laboklin'); // Name wird getrimmt
+      expect(winner.record.duplicateOf).toBeNull();
+      expect(loser.record.duplicateOf).toBe(winner.record.id);
+      expect(r.ranked.length).toBe(1);
+      expect(r.quality.duplicates).toBe(1);
+    }
+  });
+
+  it('bei zwei abgeschickten Antworten gewinnt das neuere Absende-Datum', () => {
+    const r = run([
+      { name: 'Alte Antwort GmbH', employees: '100', submitted: '2026-01-01 10:00:00' },
+      { name: 'alte antwort gmbh', employees: '100', submitted: '2026-11-15 09:30:00' },
+    ]);
+    const winner = companyByName(r, 'alte antwort gmbh');
+    const loser = companyByName(r, 'Alte Antwort GmbH');
+    expect(winner.record.duplicateOf).toBeNull();
+    expect(loser.record.duplicateOf).toBe(winner.record.id);
+  });
+
+  it('bei identischem Absende-Status gewinnt die vollständigere Antwort (mehr M1-Items)', () => {
+    // Beide nicht abgeschickt; Zeile 2 beantwortet nur 30 von 66 M1-Items
+    // (Rest explizit leer → missing, da makeRow defaultM1() untermischt).
+    const partialM1: Record<string, string> = {};
+    const all = M1_ITEMS.map((i) => i.newName);
+    all.forEach((k, idx) => {
+      partialM1[k] = idx < 30 ? '4' : '';
+    });
+    const r = run([
+      { name: 'Vollstaendigere GmbH', employees: '100' },
+      { name: 'vollstaendigere  gmbh', employees: '100', m1: partialM1 },
+    ]);
+    const winner = companyByName(r, 'Vollstaendigere GmbH');
+    const loser = companyByName(r, 'vollstaendigere  gmbh');
+    expect(winner.record.m1AnsweredCount).toBeGreaterThan(loser.record.m1AnsweredCount);
+    expect(loser.record.duplicateOf).toBe(winner.record.id);
+  });
 });
 
 // ---------------------------------------------------------------------------

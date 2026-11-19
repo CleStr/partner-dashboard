@@ -111,8 +111,13 @@ export function buildRecords(
   const { original } = deps;
   const records: CompanyRecord[] = [];
 
-  // Dublettenerkennung: normalisierter Firmenname
-  const seen = new Map<string, string>();
+  // Hilfsdaten für die Dubletten-Erkennung (Pass 2, nach dem Loop)
+  interface RowIdentity {
+    normName: string;
+    isTest: boolean;
+    submittedAt: string | null;
+  }
+  const identities: RowIdentity[] = [];
 
   rows.forEach((row, rowIndex) => {
     const nameOrig = original('UNN_01');
@@ -184,14 +189,12 @@ export function buildRecords(
       }
     }
 
-    // Dublette?
-    let duplicateOf: string | null = null;
+    // Dublette? Wird erst in Pass 2 (nach diesem Loop) datengetrieben
+    // entschieden — hier nur die Identitätsdaten sammeln.
     const normName = (name ?? `row-${rowIndex}`).toLowerCase().replace(/\s+/g, ' ').trim();
-    if (!isTest && normName && seen.has(normName)) {
-      duplicateOf = seen.get(normName) ?? null;
-    } else if (!isTest && normName) {
-      seen.set(normName, `row-${rowIndex}`);
-    }
+    const sys02Orig = original('SYS_02');
+    const submittedAt = cleanRaw(sys02Orig ? rowValue(row, sys02Orig) : null);
+    identities.push({ normName, isTest, submittedAt });
 
     records.push({
       id: `row-${rowIndex}`,
@@ -206,7 +209,7 @@ export function buildRecords(
       employeeCountReviewHint: emp.reviewHint,
       isTest,
       isTestReason,
-      duplicateOf,
+      duplicateOf: null,
       m1Answers,
       m1ValidCount: validCount,
       m1AnsweredCount: answeredCount,
@@ -219,6 +222,44 @@ export function buildRecords(
       kannValues,
     });
   });
+
+  // --- Pass 2: datengetriebene Dubletten-Erkennung --------------------------
+  // Gruppenbildung nach normalisiertem Firmennamen (nur echte Firmen, keine
+  // Test-Datensätze). Pro Gruppe gewinnt genau ein Datensatz; alle anderen
+  // werden als Dublette markiert. Präferenz in dieser Reihenfolge:
+  //   1. abgeschickt (Datum vorhanden) schlägt nicht abgeschickt
+  //   2. mehr beantwortete M1-Items
+  //   3. neueres Absende-Datum (ISO-Format YYYY-MM-DD HH:MM:SS, String-Vgl.)
+  //   4. frühere Zeile im Upload (stabil, unabhängig von der Reihenfolge)
+  const groups = new Map<string, number[]>();
+  identities.forEach((ident, i) => {
+    if (ident.isTest || !ident.normName || records[i].name === null) return;
+    const list = groups.get(ident.normName);
+    if (list) list.push(i);
+    else groups.set(ident.normName, [i]);
+  });
+  for (const indices of groups.values()) {
+    if (indices.length < 2) continue;
+    const winner = indices.reduce((best, i) => {
+      const a = identities[best];
+      const b = identities[i];
+      // 1. abgeschickt schlägt nicht abgeschickt
+      if (!!a.submittedAt !== !!b.submittedAt) return b.submittedAt ? i : best;
+      // 2. mehr beantwortete M1-Items gewinnt
+      if (records[i].m1AnsweredCount !== records[best].m1AnsweredCount) {
+        return records[i].m1AnsweredCount > records[best].m1AnsweredCount ? i : best;
+      }
+      // 3. neueres Absende-Datum gewinnt (beide vorhanden, ISO-Format)
+      if (a.submittedAt && b.submittedAt && a.submittedAt !== b.submittedAt) {
+        return b.submittedAt > a.submittedAt ? i : best;
+      }
+      // 4. frühere Zeile gewinnt
+      return best;
+    });
+    for (const i of indices) {
+      if (i !== winner) records[i].duplicateOf = records[winner].id;
+    }
+  }
 
   return records;
 }

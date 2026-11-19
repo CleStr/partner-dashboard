@@ -30,6 +30,10 @@ export interface CompanySpec {
   str22?: string | null;
   /** Kann-Felder */
   kann?: Record<string, string>;
+  /** SYS_02 Absende-Datum (YYYY-MM-DD HH:MM:SS); undefined = nicht abgeschickt */
+  submitted?: string;
+  /** __source_file (Quelldatei, z. B. 'alt.csv' / 'neu.csv') */
+  sourceFile?: string;
 }
 
 /** Standard-M1-Antwort: alle 66 Items mit '4' (75 Punkte). */
@@ -59,6 +63,8 @@ export function makeRow(spec: CompanySpec): Record<string, string> {
 
   row['UNN_01'] = spec.name;
   row['UNN_06'] = spec.employees ?? '100';
+  if (spec.submitted !== undefined) row['SYS_02'] = spec.submitted;
+  if (spec.sourceFile !== undefined) row['__source_file'] = spec.sourceFile;
 
   const m1 = { ...defaultM1(), ...spec.m1 };
   for (const [k, v] of Object.entries(m1)) row[k] = v;
