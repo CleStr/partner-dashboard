@@ -123,6 +123,28 @@ describe('Fall 1: vollständiger Standardfall', () => {
     expect(kleinA.indices[0].rankBase).toBe(2);
     expect(grossB.indices[0].rankBase).toBe(2);
   });
+
+  it('vergibt KEINE Ränge an Test-Datensätze und unvollständige Firmen', () => {
+    const r = run([
+      { name: 'Echte Firma', employees: '100', m1: allM1('5') },
+      { name: 'Testfirma GmbH', employees: '100', m1: allM1('5') },
+      { name: 'Mit Lücke', employees: '100', m1: { KMW_01: '' } },
+    ]);
+    const echte = companyByName(r, 'Echte Firma');
+    const testfirma = companyByName(r, 'Testfirma GmbH');
+    const luecke = companyByName(r, 'Mit Lücke');
+
+    // Test-Datensatz erkannt?
+    expect(testfirma.record.isTest).toBe(true);
+    expect(luecke.status.status).toBe('data_incomplete');
+
+    // Rang-Basis darf NUR die bewertbare Firma enthalten
+    expect(echte.indices[0].rank).toBe(1);
+    expect(echte.indices[0].rankBase).toBe(1);
+    expect(testfirma.indices[0].rank).toBeNull();
+    expect(luecke.indices[0].rank).toBeNull();
+    expect(r.ranked).toHaveLength(1);
+  });
 });
 
 function allM1(code: string): Record<string, string> {

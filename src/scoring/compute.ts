@@ -549,16 +549,7 @@ export function computeScoring(
     };
   });
 
-  // Ränge + Robustheit
-  assignRanks(companies);
-  for (const c of companies) {
-    c.robustness = computeRobustness(c, config);
-  }
-
-  // Plausibilität
-  const findings = runPlausibilityChecks(records, rows, { original: deps.original });
-
-  // Bewertete (rankbare) Firmen
+  // Bewertete (rankbare) Firmen — Rangbasis (§1): NUR bewertbare Firmen erhalten Ränge
   const ranked = companies.filter(
     (c) =>
       !c.record.isTest &&
@@ -566,6 +557,15 @@ export function computeScoring(
       c.status.status !== 'data_incomplete' &&
       c.record.sizeClass !== null
   );
+
+  // Ränge + Robustheit
+  assignRanks(ranked);
+  for (const c of companies) {
+    c.robustness = computeRobustness(c, config);
+  }
+
+  // Plausibilität
+  const findings = runPlausibilityChecks(records, rows, { original: deps.original });
 
   // Datenqualität
   const quality = {
