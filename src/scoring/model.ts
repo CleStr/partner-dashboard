@@ -18,6 +18,12 @@ export interface CompanyRecord {
   id: string;
   /** Zeilenindex in der CSV (0-basiert) */
   rowIndex: number;
+  /** Quelldatei der Zeile (aus __source_file; eindeutige Fall-IDs über beide Fragebögen) */
+  sourceFile: string;
+  /** Antwort-ID aus SYS_01 (LimeSurvey), kann über beide Fragebögen kollidieren */
+  fallId: string | null;
+  /** Eindeutiger Fall-Schlüssel: `${sourceFile}::${fallId}` bzw. `row-N` als Fallback */
+  caseKey: string;
   name: string | null;
   /** UNN_06 konservativ geparst */
   employeeCount: number | null;

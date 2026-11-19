@@ -118,6 +118,14 @@ export function buildRecords(
     const nameOrig = original('UNN_01');
     const name = cleanRaw(nameOrig ? rowValue(row, nameOrig) : null);
 
+    // Quelldatei + Antwort-ID → eindeutiger Fall-Schlüssel. Antwort-IDs
+    // (SYS_01) kollidieren zwischen altem und neuem Fragebogen; erst die
+    // Kombination mit der Quelldatei ist eindeutig.
+    const sourceFile = row['__source_file'] ?? 'Unbekannte Datei';
+    const sys01Orig = original('SYS_01');
+    const fallId = cleanRaw(sys01Orig ? rowValue(row, sys01Orig) : null);
+    const caseKey = `${sourceFile}::${fallId ?? `row-${rowIndex}`}`;
+
     // Test-Datensatz-Erkennung (Nutzer-Entscheidung 5)
     let isTest = false;
     let isTestReason: string | null = null;
@@ -188,6 +196,9 @@ export function buildRecords(
     records.push({
       id: `row-${rowIndex}`,
       rowIndex,
+      sourceFile,
+      fallId,
+      caseKey,
       name,
       employeeCount: emp.value,
       sizeClass: emp.sizeClass,

@@ -282,7 +282,7 @@ export default function GesamtView({ store, run, setRun, scoringResult }: Props)
                         {cls.desc} · {cls.cases.length} Unternehmen
                       </p>
                       {cls.cases.map((c, i) => (
-                        <JuryCard key={c.fall_id} c={c} index={i} />
+                        <JuryCard key={c.case_key} c={c} index={i} />
                       ))}
                     </div>
                   );
@@ -337,7 +337,7 @@ export default function GesamtView({ store, run, setRun, scoringResult }: Props)
                         const rankClass = rank === 1 ? 'rank-1' : rank === 2 ? 'rank-2' : rank === 3 ? 'rank-3' : '';
                         const nEmp = c.n_employees != null ? c.n_employees.toLocaleString('de-DE') : '–';
                         return (
-                          <tr key={c.fall_id} className={rankClass}>
+                          <tr key={c.case_key} className={rankClass}>
                             <td className="rank-col">{rank}</td>
                             <td className="company-cell">
                               <strong>{c.company || '–'}</strong>
@@ -496,7 +496,7 @@ function CompleteResultSection({ result }: { result: ScoringResult }) {
                     </th>
                     <th>
                       Modul 3<br />
-                      <small>Zukunft</small>
+                      <small>Zukunft (provisorisch)</small>
                     </th>
                     <th>
                       Gesamt-<br />
@@ -522,7 +522,15 @@ function CompleteResultSection({ result }: { result: ScoringResult }) {
                         </td>
                         <td>{fmtNum(c.m1?.scoreA ?? null, 1)}</td>
                         <td>{fmtNum(c.m2?.score ?? null, 1)}</td>
-                        <td>{fmtNum(c.m3?.provisionalScore ?? null, 1)}</td>
+                        <td>
+                          {c.m3?.provisionalScore != null ? (
+                            <span title="Provisorischer Modul-3-Wert: regelbasierte Umcodierung der Innovationswirkung (STR_21), keine KI-Jury-Bewertung">
+                              {fmtNum(c.m3?.provisionalScore ?? null, 1)}
+                            </span>
+                          ) : (
+                            fmtNum(null, 1)
+                          )}
+                        </td>
                         <td>
                           <strong>{fmtNum(idx?.total ?? null, 1)}</strong>
                         </td>

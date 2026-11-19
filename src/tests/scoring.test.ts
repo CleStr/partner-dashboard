@@ -666,4 +666,24 @@ describe('Abnahmekriterien (§12)', () => {
     // Kein Fehl-Match bei unbekanntem Key
     expect(rowValue(row, 'Ganz andere Frage')).toBeUndefined();
   });
+
+  it('rowValue: union_by_name-Spaltenpaare — NULL in der alten Spalte fällt auf die neue zurück', () => {
+    // Kombinierter Import (alter + neuer Fragebogen): DuckDB legt für
+    // abweichende Header BEIDE Spalten an; Zeilen der anderen Datei haben
+    // dort NULL. rowValue muss über NULL hinweg zum gefüllten Pendant greifen.
+    const oldKey = 'Im Folgenden geht es um die strategische Verankerung von Innovation in Ihrem Unternehmen. Bitte geben Sie an, inwieweit die folgenden Aussagen auf Ihr Unternehmen zutreffen. [Unsere Innovationsstrategie enthält Ziele zur proaktiven Anmeldung und Nutzung unserer Patenten. ]';
+    const newKey = 'Im Folgenden geht es um die strategische Verankerung von Innovation in Ihrem Unternehmen. Bitte geben Sie an, inwieweit die folgenden Aussagen auf Ihr Unternehmen zutreffen. [Unsere Innovationsstrategie enthält die Anmeldung und Nutzung unserer Patente.]';
+    // Zeile aus der NEUEN Datei: alte Spalte existiert, ist aber NULL
+    const newRow: Record<string, string | null> = { [oldKey]: null, [newKey]: 'Trifft voll zu' };
+    expect(rowValue(newRow as Record<string, string>, oldKey)).toBe('Trifft voll zu');
+    // Zeile aus der ALTEN Datei: neue Spalte NULL, alte gefüllt
+    const oldRow: Record<string, string | null> = { [oldKey]: 'Trifft eher zu', [newKey]: null };
+    expect(rowValue(oldRow as Record<string, string>, oldKey)).toBe('Trifft eher zu');
+    // Leerer String gilt wie NULL (kein Früh-Return mehr)
+    const emptyRow: Record<string, string | null> = { [oldKey]: '', [newKey]: 'Trifft voll zu' };
+    expect(rowValue(emptyRow as Record<string, string>, oldKey)).toBe('Trifft voll zu');
+    // Beide leer → undefined (wirklich fehlende Antwort)
+    const bothEmpty: Record<string, string | null> = { [oldKey]: '', [newKey]: null };
+    expect(rowValue(bothEmpty as Record<string, string>, oldKey)).toBeUndefined();
+  });
 });

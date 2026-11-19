@@ -56,9 +56,10 @@ export async function query<T = Record<string, unknown>>(
 /** Lädt CSV-Text als Tabelle `responses` (RAM-only). */
 export async function loadCsv(
   csvText: string,
-  delimiter: string
+  delimiter: string,
+  name?: string
 ): Promise<number> {
-  return loadCsvs([{ text: csvText, delimiter }]);
+  return loadCsvs([{ text: csvText, delimiter, name }]);
 }
 
 /**
@@ -67,7 +68,7 @@ export async function loadCsv(
  * fehlende Spalten bleiben NULL. Reihenfolge = Reihenfolge der Dateien.
  */
 export async function loadCsvs(
-  files: { text: string; delimiter: string }[]
+  files: { text: string; delimiter: string; name?: string }[]
 ): Promise<number> {
   if (files.length === 0) return 0;
   const c = await getConn();
@@ -84,9 +85,13 @@ export async function loadCsvs(
   // Delimiter je Datei getrennt angeben (read_csv erlaubt pro-Datei-Optionen
   // nur global — daher werden Dateien mit gleichem Delimiter gruppiert).
   const delims = [...new Set(files.map((f) => f.delimiter))];
+  // filename=true hängt pro Zeile die virtuelle Quelldatei an; wir benennen
+  // sie in __source_file um (interner Name, kollidiert nicht mit Fragebogen-
+  // Spalten). Damit lassen sich Antwort-IDs aus zwei Fragebögen, die
+  // numerisch kollidieren, eindeutig unterscheiden.
   if (delims.length === 1) {
     await c.query(
-      `CREATE TABLE responses AS SELECT * FROM read_csv([${list}], header = true, delim = '${delims[0]}', quote = '"', escape = '"', all_varchar = true, union_by_name = true)`
+      `CREATE TABLE responses AS SELECT * EXCLUDE (filename), filename AS __source_file FROM read_csv([${list}], header = true, delim = '${delims[0]}', quote = '"', escape = '"', all_varchar = true, union_by_name = true, filename = true)`
     );
   } else {
     // Verschiedene Delimiter: je Delimiter eine Union-Teiltabelle, dann UNION ALL BY NAME
@@ -95,11 +100,23 @@ export async function loadCsvs(
       const groupNames = names.filter((_, i) => files[i].delimiter === d);
       const groupList = groupNames.map((n) => `'${n}'`).join(', ');
       selects.push(
-        `SELECT * FROM read_csv([${groupList}], header = true, delim = '${d}', quote = '"', escape = '"', all_varchar = true, union_by_name = true)`
+        `SELECT * EXCLUDE (filename), filename AS __source_file FROM read_csv([${groupList}], header = true, delim = '${d}', quote = '"', escape = '"', all_varchar = true, union_by_name = true, filename = true)`
       );
     }
     await c.query(
       `CREATE TABLE responses AS ${selects.join(' UNION ALL BY NAME ')}`
+    );
+  }
+  // Virtuelle Namen (upload0.csv …) auf echte Dateinamen abbilden
+  if (files.some((f) => f.name)) {
+    const caseClauses = files
+      .map(
+        (f, i) =>
+          `WHEN 'upload${i}.csv' THEN '${(f.name ?? `upload${i}.csv`).replace(/'/g, "''")}'`
+      )
+      .join(' ');
+    await c.query(
+      `UPDATE responses SET __source_file = CASE __source_file ${caseClauses} ELSE __source_file END`
     );
   }
   return rowCount();

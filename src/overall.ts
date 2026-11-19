@@ -32,6 +32,8 @@ export interface OverallProgress {
 
 export interface OverallCase extends EvaluateLlmResult {
   fall_id: string;
+  /** Eindeutiger Fall-Schlüssel (Quelldatei::Antwort-ID) — Antwort-IDs kollidieren zwischen Fragebögen */
+  case_key: string;
   company: string;
   str21_label: string;
   scope_label: string;
@@ -185,8 +187,12 @@ export async function runGesamtergebnis(
     const row = rows[idx];
     const fallIdVal = sys01Orig ? rowValue(row, sys01Orig) : undefined;
     const companyVal = unn01Orig ? rowValue(row, unn01Orig) : undefined;
-    const fallId = fallIdVal != null ? String(fallIdVal) : '';
+    const fallId = fallIdVal != null ? String(fallIdVal).trim() : '';
     const company = companyVal != null ? String(companyVal) : '';
+    // Quelldatei + Antwort-ID = eindeutiger Fall-Schlüssel (IDs kollidieren
+    // zwischen altem und neuem Fragebogen)
+    const sourceFile = String(row['__source_file'] ?? 'Unbekannte Datei');
+    const caseKey = `${sourceFile}::${fallId || `row-${idx}`}`;
     const str21Val = str21Orig ? rowValue(row, str21Orig) : undefined;
     const str22Val = str22Orig ? rowValue(row, str22Orig) : undefined;
 
@@ -204,6 +210,7 @@ export async function runGesamtergebnis(
     allCases.push({
       ...ev,
       fall_id: fallId,
+      case_key: caseKey,
       company: company,
       str21_label: STR21_LEVEL_LABELS[ev.str21_level ?? -1] ?? '',
       scope_label: STR21_LEVEL_LABELS[ev.scope_level ?? -1] ?? '',
@@ -269,7 +276,7 @@ export async function runGesamtergebnis(
 
     const row = caseRows[allCases.indexOf(c)];
     const just = await buildJuryJustification(c, row, mapping);
-    justifications[c.fall_id] = just;
+    justifications[c.case_key] = just;
     c.jury_begründung = just;
     progress.n_justified += 1;
     report();

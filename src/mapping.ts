@@ -61,25 +61,40 @@ const HEADER_SUBSTRING_FALLBACKS: Array<{ substring: string; origKeyIncludes: st
  * liefert aber die rohen Mapping-Keys. Fallback-Kette: roher Key → getrimmter
  * Key → normalisierter Key → bekannter Substring-Fallback (bei abweichenden
  * Fragebogen-Versionen).
+ *
+ * Wichtig bei union_by_name-Imports (alter + neuer Fragebogen): Spalten, deren
+ * Header sich zwischen den Versionen unterscheiden, existieren PAARWEISE in der
+ * kombinierten Tabelle — für Zeilen der jeweils anderen Datei als NULL. Ein
+ * NULL-Treffer ist daher kein Ergebnis, sondern ein Hinweis auf die
+ * Schwester-Spalte: erst nicht-leere Werte gelten, sonst Substring-Fallback.
  */
 export function rowValue(row: Record<string, string>, origKey: string): string | undefined {
+  const hasValue = (v: string | null | undefined): v is string =>
+    v !== undefined && v !== null && v !== '';
+
   const direct = row[origKey];
-  if (direct !== undefined) return direct;
+  if (hasValue(direct)) return direct;
   const trimmed = origKey.trim();
   if (trimmed !== origKey) {
     const v = row[trimmed];
-    if (v !== undefined) return v;
+    if (hasValue(v)) return v;
   }
   const normalized = normalizeKey(origKey);
   if (normalized !== origKey && normalized !== trimmed) {
     const v = row[normalized];
-    if (v !== undefined) return v;
+    if (hasValue(v)) return v;
   }
-  // Substring-Fallback für bekannte Fragebogen-Version-Abweichungen
+  // Substring-Fallback für bekannte Fragebogen-Version-Abweichungen.
+  // NULL/leere Treffer überspringen: der Substring matcht bei union_by_name
+  // sowohl die alte (NULL) als auch die neue Spalte — gesucht ist die
+  // nicht-leere Schwester-Spalte.
   for (const fb of HEADER_SUBSTRING_FALLBACKS) {
     if (origKey.includes(fb.origKeyIncludes)) {
       for (const col of Object.keys(row)) {
-        if (col.includes(fb.substring)) return row[col];
+        if (col.includes(fb.substring)) {
+          const v = row[col];
+          if (hasValue(v)) return v;
+        }
       }
     }
   }

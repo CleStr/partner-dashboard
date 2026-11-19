@@ -45,8 +45,8 @@ export async function ingestCsv(
     if (store.resolveWithFallback(h) === null) unmatchedColumns.push(h);
   }
 
-  const rows = await loadCsv(csvText, delimiter);
-  const columns = await columnNames();
+  const rows = await loadCsv(csvText, delimiter, file.name);
+  const columns = (await columnNames()).filter((c) => c !== '__source_file');
 
   return {
     rows,
@@ -103,8 +103,12 @@ export async function ingestCsvs(
     };
   });
 
-  const rows = await loadCsvs(parsed.map((p) => ({ text: p.text, delimiter: p.delimiter })));
-  const columns = await columnNames();
+  const rows = await loadCsvs(
+    parsed.map((p) => ({ text: p.text, delimiter: p.delimiter, name: p.name }))
+  );
+  // __source_file ist eine interne Spalte (Quelldatei je Zeile) und wird in
+  // der Spaltenliste der UI nicht angezeigt.
+  const columns = (await columnNames()).filter((c) => c !== '__source_file');
 
   // Zeilenzahl je Datei: jede Datei einzeln zählen (Papa.parse, ohne DuckDB)
   for (let i = 0; i < parsed.length; i++) {
@@ -128,7 +132,7 @@ export async function ingestCsvs(
 
 /** Vorschau der ersten n Zeilen für die UI. */
 export async function previewRows(n = 10): Promise<Record<string, string>[]> {
-  const cols = await columnNames();
+  const cols = (await columnNames()).filter((c) => c !== '__source_file');
   const quoted = cols.map((c) => `"${c}"`).join(', ');
   return query<Record<string, string>>(
     `SELECT ${quoted} FROM responses LIMIT ${n}`

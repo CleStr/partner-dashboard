@@ -12,6 +12,7 @@ import type { OverallResult } from '../overall';
 
 interface ZukunftCase extends EvaluateLlmResult {
   fall_id: string;
+  case_key: string;
   company: string;
   cached: boolean;
   row: DataRow;
@@ -131,9 +132,14 @@ export default function ZukunftView({ store, overallResult }: Props) {
           const str21Level = STR21_ORDER[str21Raw.trim().toLowerCase()] ?? null;
           const str22Text = rowValue(row, str22Col ?? '') ?? '';
           const str17Text = rowValue(row, str17Col ?? '') ?? '';
+          // case_key = Quelldatei + Fall-ID: bei kombiniertem Import
+          // (alter + neuer Fragebogen) kollidieren die Fall-IDs beider Dateien.
+          const sourceFile = String(row['__source_file'] ?? 'Unbekannte Datei');
+          const caseKey = `${sourceFile}::${fallId}`;
           loaded.push({
             ...EMPTY_EVAL,
             fall_id: fallId,
+            case_key: caseKey,
             company: (rowValue(row, companyCol ?? '') ?? '').trim(),
             str21_raw: str21Raw,
             str21_level: str21Level,
@@ -176,10 +182,10 @@ export default function ZukunftView({ store, overallResult }: Props) {
     if (!overallResult || loading) return;
     const allCases = overallResult.all_cases;
     if (!allCases || !Array.isArray(allCases) || allCases.length === 0) return;
-    const byFallId = new Map(allCases.map((oc) => [oc.fall_id, oc]));
+    const byCaseKey = new Map(allCases.map((oc) => [oc.case_key, oc]));
     let changed = false;
     const updated = casesRef.current.map((c) => {
-      const oc = byFallId.get(c.fall_id);
+      const oc = byCaseKey.get(c.case_key);
       if (!oc) return c;
       changed = true;
       return {
@@ -194,11 +200,11 @@ export default function ZukunftView({ store, overallResult }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [overallResult, loading]);
 
-  const applyEvaluation = (fallId: string, result: EvaluateLlmResult): ZukunftCase[] => {
+  const applyEvaluation = (caseKey: string, result: EvaluateLlmResult): ZukunftCase[] => {
     // State-Update synchron in ein lokales Array spiegeln (React-Updater läuft
     // asynchron — für die Live-Summary brauchen wir das aktualisierte Array).
     const updated = casesRef.current.map((c) =>
-      c.fall_id === fallId ? { ...c, ...result, cached: true } : c,
+      c.case_key === caseKey ? { ...c, ...result, cached: true } : c,
     );
     casesRef.current = updated;
     setCases(updated);
@@ -225,7 +231,7 @@ export default function ZukunftView({ store, overallResult }: Props) {
         target.row,
         store,
       );
-      applyEvaluation(fallId, result);
+      applyEvaluation(target.case_key, result);
       setProgress({ pct: 100, text: 'Einzeltest abgeschlossen.', count: '1 / 1 (100%)' });
     } catch (err) {
       setProgress({ pct: 0, text: `Fehler: ${err instanceof Error ? err.message : String(err)}`, count: '' });
@@ -259,7 +265,7 @@ export default function ZukunftView({ store, overallResult }: Props) {
             c.row,
             store,
           );
-          applyEvaluation(c.fall_id, result);
+          applyEvaluation(c.case_key, result);
         } catch {
           // Fall überspringen — Bewertung bleibt leer (app.js runZukunftAll).
         }
@@ -634,7 +640,7 @@ export default function ZukunftView({ store, overallResult }: Props) {
               </tr>
             ) : (
               filtered.map((c) => (
-                <tr key={c.fall_id}>
+                <tr key={c.case_key}>
                   <td>{c.fall_id}</td>
                   <td>{c.company}</td>
                   <td>{innovationCell(c)}</td>
