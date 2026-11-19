@@ -58,14 +58,50 @@ export async function loadCsv(
   csvText: string,
   delimiter: string
 ): Promise<number> {
+  return loadCsvs([{ text: csvText, delimiter }]);
+}
+
+/**
+ * Lädt mehrere CSV-Texte als gemeinsame Tabelle `responses` (RAM-only).
+ * union_by_name=true vereinigt Spalten beider Fragebogen-Formate;
+ * fehlende Spalten bleiben NULL. Reihenfolge = Reihenfolge der Dateien.
+ */
+export async function loadCsvs(
+  files: { text: string; delimiter: string }[]
+): Promise<number> {
+  if (files.length === 0) return 0;
   const c = await getConn();
   // Alte Daten verwerfen (RAM freigeben)
   await c.query('DROP TABLE IF EXISTS responses');
-  // Datei im virtuellen FS registrieren (liegt im RAM, nicht auf Disk)
-  await db!.registerFileText('upload.csv', csvText);
-  await c.query(
-    `CREATE TABLE responses AS SELECT * FROM read_csv('upload.csv', header = true, delim = '${delimiter}', quote = '"', escape = '"', all_varchar = true)`
-  );
+  // Jede Datei im virtuellen FS registrieren (liegt im RAM, nicht auf Disk)
+  const names: string[] = [];
+  for (let i = 0; i < files.length; i++) {
+    const name = `upload${i}.csv`;
+    await db!.registerFileText(name, files[i].text);
+    names.push(name);
+  }
+  const list = names.map((n) => `'${n}'`).join(', ');
+  // Delimiter je Datei getrennt angeben (read_csv erlaubt pro-Datei-Optionen
+  // nur global — daher werden Dateien mit gleichem Delimiter gruppiert).
+  const delims = [...new Set(files.map((f) => f.delimiter))];
+  if (delims.length === 1) {
+    await c.query(
+      `CREATE TABLE responses AS SELECT * FROM read_csv([${list}], header = true, delim = '${delims[0]}', quote = '"', escape = '"', all_varchar = true, union_by_name = true)`
+    );
+  } else {
+    // Verschiedene Delimiter: je Delimiter eine Union-Teiltabelle, dann UNION ALL BY NAME
+    const selects: string[] = [];
+    for (const d of delims) {
+      const groupNames = names.filter((_, i) => files[i].delimiter === d);
+      const groupList = groupNames.map((n) => `'${n}'`).join(', ');
+      selects.push(
+        `SELECT * FROM read_csv([${groupList}], header = true, delim = '${d}', quote = '"', escape = '"', all_varchar = true, union_by_name = true)`
+      );
+    }
+    await c.query(
+      `CREATE TABLE responses AS ${selects.join(' UNION ALL BY NAME ')}`
+    );
+  }
   return rowCount();
 }
 

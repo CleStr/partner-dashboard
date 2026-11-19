@@ -30,6 +30,62 @@ export function normalizeKey(s: string): string {
     .trim();
 }
 
+/**
+ * Bekannte Abweichungen zwischen Mapping-Original (ältere Fragebogen-Version) und
+ * aktuellem LimeSurvey-Export: eindeutige Substrings, die die CSV-Spalte
+ * identifizieren, wenn der exakte Header-Match fehlschlägt. Verifiziert gegen
+ * results-survey512459.csv (je genau 1 Treffer im Header).
+ */
+const HEADER_SUBSTRING_FALLBACKS: Array<{ substring: string; origKeyIncludes: string }> = [
+  // STR_21: Fragetext im Export stark umgeschrieben (Tooltip eingebettet)
+  { substring: 'sichtbar gewordene Wirkung', origKeyIncludes: 'sichtbar gewordene Wirkung' },
+  // STR_07: „enthält Ziele zur proaktiven Anmeldung" vs. „enthält die Anmeldung"
+  { substring: 'Anmeldung und Nutzung unserer Patente', origKeyIncludes: 'proaktiven Anmeldung' },
+  // STR_17: „in den Jahren 2023 bis 2025" vs. „in den letzten 3 Jahren".
+  // Achtung: Die Jahreszahl-Phrase steht auch in 8 WIR-Fragetexten — als
+  // origKeyIncludes ist nur der eindeutige Nachsatz geeignet (verifiziert).
+  { substring: 'in den letzten 3 Jahren am Markt', origKeyIncludes: 'die für Ihr Unternehmen die größte Bedeutung hatte' },
+  // UNN_17: „Davon in Deutschland:" vs. „Standorte in Deutschland:"
+  { substring: 'Standorte in Deutschland', origKeyIncludes: 'Davon in Deutschland' },
+  // UNN_19: „Anzahl der Standorte:" vs. „Gesamtzahl der Standorte (weltweit):"
+  { substring: 'Gesamtzahl der Standorte', origKeyIncludes: 'Anzahl der Standorte' },
+  // SYS_05: „Zufallsgeneratorstartwert" vs. „Zufallsstartwert"
+  { substring: 'Zufallsstartwert', origKeyIncludes: 'Zufallsgeneratorstartwert' },
+  // PRA_07: „({UNname})" vs. „das genannte Unternehmen"
+  { substring: 'unsere Antworten auf das genannte Unternehmen', origKeyIncludes: 'unsere Antworten auf das genannte Unternehmen' },
+];
+
+/**
+ * Spaltenwert-Zugriff mit Header-Trim-Ausgleich: DuckDBs read_csv(header=true)
+ * trimmt Whitespace (inkl. NBSP \xa0) an den Header-Rändern, originalByNewName()
+ * liefert aber die rohen Mapping-Keys. Fallback-Kette: roher Key → getrimmter
+ * Key → normalisierter Key → bekannter Substring-Fallback (bei abweichenden
+ * Fragebogen-Versionen).
+ */
+export function rowValue(row: Record<string, string>, origKey: string): string | undefined {
+  const direct = row[origKey];
+  if (direct !== undefined) return direct;
+  const trimmed = origKey.trim();
+  if (trimmed !== origKey) {
+    const v = row[trimmed];
+    if (v !== undefined) return v;
+  }
+  const normalized = normalizeKey(origKey);
+  if (normalized !== origKey && normalized !== trimmed) {
+    const v = row[normalized];
+    if (v !== undefined) return v;
+  }
+  // Substring-Fallback für bekannte Fragebogen-Version-Abweichungen
+  for (const fb of HEADER_SUBSTRING_FALLBACKS) {
+    if (origKey.includes(fb.origKeyIncludes)) {
+      for (const col of Object.keys(row)) {
+        if (col.includes(fb.substring)) return row[col];
+      }
+    }
+  }
+  return undefined;
+}
+
 export class MappingStore {
   private entries = new Map<string, MappingEntry>();
   private normalizedIndex = new Map<string, string>();
@@ -57,23 +113,61 @@ export class MappingStore {
     return this.normalizedIndex.get(normalizeKey(column)) ?? null;
   }
 
+  /** Original-Mapping-Key über Substring-Fallback (HEADER_SUBSTRING_FALLBACKS),
+   *  wenn kein exakter Treffer existiert — z. B. neue Fragebogen-Version. */
+  originalKeyWithFallback(column: string): string | null {
+    for (const fb of HEADER_SUBSTRING_FALLBACKS) {
+      if (column.includes(fb.substring)) {
+        for (const [orig] of this.entries) {
+          if (orig.includes(fb.origKeyIncludes)) return orig;
+        }
+      }
+    }
+    return null;
+  }
+
+  /** Wie resolve(), aber mit Substring-Fallback für leicht abweichende
+   *  Spaltennamen (neuer Fragebogen). */
+  resolveWithFallback(column: string): MappingEntry | null {
+    const direct = this.resolve(column);
+    if (direct) return direct;
+    const origKey = this.originalKeyWithFallback(column);
+    return origKey !== null ? this.entries.get(origKey) ?? null : null;
+  }
+
   /** Typ-Priorität wie app.py get_column_types:
    *  1. type_overrides.json (Key = Original-Spaltenname)
    *  2. Mapping-Typ
    *  3. Auto-Erkennung */
   typeOf(column: string, autoDetected: VarType): VarType {
-    const origKey = this.originalKey(column);
+    const origKey = this.originalKey(column) ?? this.originalKeyWithFallback(column);
     if (origKey !== null) {
       const override = this.overrides.get(normalizeKey(origKey));
       if (override) return override;
     }
-    const entry = this.resolve(column);
+    const entry = this.resolveWithFallback(column);
     if (entry) return entry.type;
     return autoDetected;
   }
 
   allEntries(): MappingEntry[] {
     return [...this.entries.values()].sort((a, b) => a.index - b.index);
+  }
+
+  /** Alle (Original-Spaltenname, MappingEntry)-Paare — für Quellen-Sammlung wie app.py. */
+  allPairs(): Array<[string, MappingEntry]> {
+    return [...this.entries.entries()];
+  }
+
+  /** Original-Mapping-Key für einen new_name (app.py: next((o for o, e in
+   *  mapping.items() if e["new_name"] == new_name), None)). Mit dem echten
+   *  Mapping sind die Keys Fragetexte, daher ist originalKey() hierfür
+   *  unbrauchbar — diese Suche ist die einzige korrekte Übersetzung. */
+  originalByNewName(newName: string): string | null {
+    for (const [orig, entry] of this.entries) {
+      if (entry.new_name === newName) return orig;
+    }
+    return null;
   }
 }
 

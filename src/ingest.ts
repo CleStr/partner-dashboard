@@ -2,7 +2,7 @@
 // entschlüsselte Variablen-Mapping, DuckDB-Load (RAM-only).
 
 import Papa from 'papaparse';
-import { loadCsv, columnNames, rowCount, query } from './duckdb';
+import { loadCsv, loadCsvs, columnNames, rowCount, query } from './duckdb';
 import { MappingStore, normalizeKey } from './mapping';
 
 export interface IngestResult {
@@ -38,10 +38,11 @@ export async function ingestCsv(
   const delimiter = detectDelimiter(csvText);
   const headers = parseHeaders(csvText, delimiter);
 
-  // Auto-Mapping: jede CSV-Spalte gegen das Mapping prüfen (normalisiert)
+  // Auto-Mapping: jede CSV-Spalte gegen das Mapping prüfen (normalisiert,
+  // mit Substring-Fallback für den neuen Fragebogen)
   const unmatchedColumns: string[] = [];
   for (const h of headers) {
-    if (store.resolve(h) === null) unmatchedColumns.push(h);
+    if (store.resolveWithFallback(h) === null) unmatchedColumns.push(h);
   }
 
   const rows = await loadCsv(csvText, delimiter);
@@ -52,6 +53,76 @@ export async function ingestCsv(
     columns,
     matched: headers.length - unmatchedColumns.length,
     unmatchedColumns,
+  };
+}
+
+export interface FileIngestInfo {
+  fileName: string;
+  rows: number;
+  columns: number;
+  matched: number;
+  unmatchedColumns: string[];
+}
+
+export interface MultiIngestResult {
+  rows: number;
+  columns: string[];
+  matched: number;
+  unmatchedColumns: string[];
+  files: FileIngestInfo[];
+}
+
+/**
+ * Lädt mehrere CSV-Dateien (alter + neuer Fragebogen) gemeinsam in eine
+ * Tabelle `responses`. Spalten werden per union_by_name vereinigt; das
+ * Auto-Mapping prüft jede Datei einzeln, damit pro Format sichtbar bleibt,
+ * welche Spalten nicht zugeordnet werden konnten.
+ */
+export async function ingestCsvs(
+  files: File[],
+  store: MappingStore
+): Promise<MultiIngestResult> {
+  if (files.length === 0) throw new Error('Keine Dateien übergeben.');
+
+  const parsed: { text: string; delimiter: string; headers: string[]; name: string }[] = [];
+  for (const file of files) {
+    const text = await file.text();
+    const delimiter = detectDelimiter(text);
+    const headers = parseHeaders(text, delimiter);
+    parsed.push({ text, delimiter, headers, name: file.name });
+  }
+
+  const fileInfos: FileIngestInfo[] = parsed.map((p) => {
+    const unmatched = p.headers.filter((h) => store.resolveWithFallback(h) === null);
+    return {
+      fileName: p.name,
+      rows: 0, // wird nach dem Laden gesetzt
+      columns: p.headers.length,
+      matched: p.headers.length - unmatched.length,
+      unmatchedColumns: unmatched,
+    };
+  });
+
+  const rows = await loadCsvs(parsed.map((p) => ({ text: p.text, delimiter: p.delimiter })));
+  const columns = await columnNames();
+
+  // Zeilenzahl je Datei: jede Datei einzeln zählen (Papa.parse, ohne DuckDB)
+  for (let i = 0; i < parsed.length; i++) {
+    const result = Papa.parse<string[]>(parsed[i].text, {
+      delimiter: parsed[i].delimiter,
+      skipEmptyLines: 'greedy',
+    });
+    fileInfos[i].rows = Math.max(0, result.data.length - 1); // Header abziehen
+  }
+
+  const unmatchedColumns = [...new Set(parsed.flatMap((p) => p.headers).filter((h) => store.resolveWithFallback(h) === null))];
+
+  return {
+    rows,
+    columns,
+    matched: columns.length - unmatchedColumns.length,
+    unmatchedColumns,
+    files: fileInfos,
   };
 }
 

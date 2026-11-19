@@ -278,7 +278,7 @@ export async function buildOverview(
 ): Promise<OverviewEntry[]> {
   const entries: OverviewEntry[] = [];
   for (const col of columns) {
-    const entry = store.resolve(col);
+    const entry = store.resolveWithFallback(col);
     const type = store.typeOf(col, 'text');
     const stats = await describeColumn(col, type);
     entries.push({

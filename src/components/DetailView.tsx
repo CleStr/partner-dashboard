@@ -67,31 +67,62 @@ export default function DetailView({ entry, onBack }: Props) {
   );
 }
 
+const AXIS_LABEL = { color: 'rgba(255, 255, 255, 0.8)' };
+const AXIS_LINE = { lineStyle: { color: 'rgba(255, 255, 255, 0.25)' } };
+const SPLIT_LINE = { lineStyle: { color: 'rgba(255, 255, 255, 0.12)' } };
+const TOOLTIP_DARK = {
+  backgroundColor: '#101018',
+  borderColor: 'rgba(255, 255, 255, 0.12)',
+  textStyle: { color: '#ffffff' },
+};
+const GOLD = '#e2ad5b';
+
 function buildChartOption(entry: OverviewEntry): echarts.EChartsOption | null {
   const s = entry.stats;
   if (s.kind === 'ordinal' || s.kind === 'nominal') {
     const cats = s.stats.categories;
     return {
-      tooltip: {},
+      tooltip: TOOLTIP_DARK,
       xAxis: {
         type: 'category',
         data: cats.map((c) => c.value),
-        axisLabel: { rotate: 30, fontSize: 10 },
+        axisLabel: { rotate: 30, fontSize: 10, ...AXIS_LABEL },
+        axisLine: AXIS_LINE,
       },
-      yAxis: { type: 'value' },
-      series: [{ type: 'bar', data: cats.map((c) => c.count) }],
+      yAxis: {
+        type: 'value',
+        axisLabel: AXIS_LABEL,
+        splitLine: SPLIT_LINE,
+      },
+      series: [
+        {
+          type: 'bar',
+          data: cats.map((c) => c.count),
+          itemStyle: { color: GOLD },
+        },
+      ],
       grid: { left: 48, right: 16, bottom: 90, top: 20 },
     };
   }
   if (s.kind === 'metrisch') {
     return {
-      tooltip: {},
-      xAxis: { type: 'category', data: ['min', 'q25', 'Median', 'q75', 'max'] },
-      yAxis: { type: 'value' },
+      tooltip: TOOLTIP_DARK,
+      xAxis: {
+        type: 'category',
+        data: ['min', 'q25', 'Median', 'q75', 'max'],
+        axisLabel: AXIS_LABEL,
+        axisLine: AXIS_LINE,
+      },
+      yAxis: {
+        type: 'value',
+        axisLabel: AXIS_LABEL,
+        splitLine: SPLIT_LINE,
+      },
       series: [
         {
           type: 'bar',
           data: [s.stats.min, s.stats.q25, s.stats.median, s.stats.q75, s.stats.max],
+          itemStyle: { color: GOLD },
         },
       ],
       grid: { left: 48, right: 16, bottom: 40, top: 20 },

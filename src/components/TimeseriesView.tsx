@@ -18,7 +18,7 @@ export default function TimeseriesView({ columns, store }: Props) {
 
   // Datumsvariablen vorschlagen (Typ "datum" aus Mapping)
   const dateCandidates = columns.filter((c) => {
-    const e = store.resolve(c);
+    const e = store.resolveWithFallback(c);
     return e?.type === 'datum';
   });
 
@@ -28,10 +28,33 @@ export default function TimeseriesView({ columns, store }: Props) {
       chartInstance.current = echarts.init(chartRef.current);
     }
     chartInstance.current.setOption({
-      tooltip: { trigger: 'axis' },
-      xAxis: { type: 'category', data: data.map((d) => d.bucket) },
-      yAxis: { type: 'value' },
-      series: [{ type: 'line', data: data.map((d) => d.n), smooth: true }],
+      tooltip: {
+        trigger: 'axis',
+        backgroundColor: '#101018',
+        borderColor: 'rgba(255, 255, 255, 0.12)',
+        textStyle: { color: '#ffffff' },
+      },
+      xAxis: {
+        type: 'category',
+        data: data.map((d) => d.bucket),
+        axisLabel: { color: 'rgba(255, 255, 255, 0.8)' },
+        axisLine: { lineStyle: { color: 'rgba(255, 255, 255, 0.25)' } },
+      },
+      yAxis: {
+        type: 'value',
+        axisLabel: { color: 'rgba(255, 255, 255, 0.8)' },
+        splitLine: { lineStyle: { color: 'rgba(255, 255, 255, 0.12)' } },
+      },
+      series: [
+        {
+          type: 'line',
+          data: data.map((d) => d.n),
+          smooth: true,
+          itemStyle: { color: '#e2ad5b' },
+          lineStyle: { color: '#e2ad5b' },
+          areaStyle: { color: 'rgba(226, 173, 91, 0.12)' },
+        },
+      ],
       grid: { left: 48, right: 16, bottom: 40, top: 20 },
     });
   }, [data]);

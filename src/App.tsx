@@ -1,54 +1,93 @@
-import { useState, useCallback, useRef } from 'react';
+import { useState, useCallback, useRef, useEffect } from 'react';
 import { decryptJson } from './crypto';
 import { MappingStore, type VariableMapping } from './mapping';
-import { ingestCsv, type IngestResult } from './ingest';
+import { ingestCsvs, type MultiIngestResult } from './ingest';
 import { buildOverview, type OverviewEntry } from './stats';
 import { purge } from './duckdb';
-import { isLlmEnabled } from './llm';
+import { isLlmEnabled, checkLlmHealth, setLlmApiKey, LLM_DEFAULTS, API_KEY_INVALID_MESSAGE, type LlmHealthState } from './llm';
 import OverviewTable from './components/OverviewTable';
 import DetailView from './components/DetailView';
-import CrosstabView from './components/CrosstabView';
 import TimeseriesView from './components/TimeseriesView';
+import PlausibilityView from './components/PlausibilityView';
+import ZukunftView from './components/ZukunftView';
+import DataBrowserView from './components/DataBrowserView';
+import GesamtView, { EMPTY_OVERALL_RUN, type OverallRunState } from './components/GesamtView';
+import ScoringView from './components/scoring/ScoringView';
+import { computeScoring } from './scoring/compute';
+import { query } from './duckdb';
+import type { ScoringConfig } from './scoring/config';
+import type { ScoringResult } from './scoring/model';
 
 type Phase = 'login' | 'upload' | 'app';
+
+type TokenState = 'checking' | 'not_configured' | LlmHealthState;
 
 export default function App() {
   const [phase, setPhase] = useState<Phase>('login');
   const [store] = useState(() => new MappingStore());
-  const [ingestInfo, setIngestInfo] = useState<IngestResult | null>(null);
+  const [ingestInfo, setIngestInfo] = useState<MultiIngestResult | null>(null);
   const [overview, setOverview] = useState<OverviewEntry[] | null>(null);
   const [selected, setSelected] = useState<OverviewEntry | null>(null);
-  const [view, setView] = useState<'overview' | 'crosstab' | 'timeseries'>('overview');
+  const [view, setView] = useState<'overview' | 'timeseries' | 'data' | 'plausibility' | 'zukunft' | 'overall' | 'scoring'>('overview');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [tokenState, setTokenState] = useState<TokenState>('checking');
+  const [tokenInfo, setTokenInfo] = useState({
+    model: LLM_DEFAULTS.model,
+    checkedAt: '',
+    detail: '',
+  });
+  // Gesamtauswertung: Run-State lifted, damit das Ergebnis beim Tab-Wechsel
+  // erhalten bleibt und an Plausibility/Zukunft synchronisiert werden kann.
+  const [overallRun, setOverallRun] = useState<OverallRunState>(EMPTY_OVERALL_RUN);
+  // Scoring (§9): Ergebnis + Konfiguration lifted; Neuberechnung bei Config-Änderung.
+  const [scoringConfig, setScoringConfig] = useState<ScoringConfig | null>(null);
+  const [scoringResult, setScoringResult] = useState<ScoringResult | null>(null);
+  // Admin-Dialog für den Betreiber (API-Key am Proxy setzen).
+  const [adminOpen, setAdminOpen] = useState(false);
 
   const handleLogin = useCallback(async (code: string) => {
     setBusy(true);
     setError('');
     try {
       const [mapping, overrides] = await Promise.all([
-        fetch('encrypted/mapping.bin').then((r) => r.arrayBuffer()),
-        fetch('encrypted/overrides.bin').then((r) => r.arrayBuffer()),
+        fetch('encrypted/mapping.bin').then((r) => {
+          if (!r.ok) throw new Error(`mapping.bin: HTTP ${r.status}`);
+          return r.arrayBuffer();
+        }),
+        fetch('encrypted/overrides.bin').then((r) => {
+          if (!r.ok) throw new Error(`overrides.bin: HTTP ${r.status}`);
+          return r.arrayBuffer();
+        }),
       ]);
       const map = await decryptJson<VariableMapping>(mapping, code);
       const ovr = await decryptJson<Record<string, string>>(overrides, code);
       store.load(map, ovr);
       setPhase('upload');
-    } catch {
-      setError('Zugangscode falsch.');
+    } catch (e) {
+      setError(
+        e instanceof TypeError
+          ? 'Verschlüsselte Dateien nicht erreichbar — läuft der Server?'
+          : 'Zugangscode falsch.'
+      );
     } finally {
       setBusy(false);
     }
   }, [store]);
 
-  const handleFile = useCallback(async (file: File) => {
+  const handleFiles = useCallback(async (files: File[]) => {
     setBusy(true);
     setError('');
     try {
-      const info = await ingestCsv(file, store);
+      const info = await ingestCsvs(files, store);
       setIngestInfo(info);
       const ov = await buildOverview(info.columns, store);
       setOverview(ov);
+      // Scoring-Pipeline (§9): Rohzeilen aus DuckDB holen (Einfügereihenfolge = rowIndex)
+      const rawRows = (await query('SELECT * FROM responses ORDER BY rowid')) as Record<string, string>[];
+      const result = computeScoring(rawRows, { original: store.originalByNewName.bind(store) });
+      setScoringResult(result);
+      setScoringConfig(result.config);
       setPhase('app');
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -62,6 +101,9 @@ export default function App() {
     setOverview(null);
     setIngestInfo(null);
     setSelected(null);
+    setOverallRun(EMPTY_OVERALL_RUN);
+    setScoringResult(null);
+    setScoringConfig(null);
     setPhase('upload');
   }, []);
 
@@ -71,6 +113,59 @@ export default function App() {
 
   const handleBack = useCallback(() => setSelected(null), []);
 
+  // Token-Badge: Health-Check in jeder Phase + alle 5 Minuten.
+  // Läuft auch ohne Proxy-Konfiguration — dann zeigt das Badge "nicht konfiguriert".
+  const [healthTick, setHealthTick] = useState(0);
+  useEffect(() => {
+    if (!isLlmEnabled()) {
+      setTokenState('not_configured');
+      return;
+    }
+    let cancelled = false;
+    const run = async () => {
+      try {
+        const r = await checkLlmHealth();
+        if (cancelled) return;
+        setTokenState(r.state);
+        setTokenInfo({ model: r.model, checkedAt: r.checkedAt, detail: r.detail ?? '' });
+      } catch {
+        if (!cancelled) setTokenState('unreachable');
+      }
+    };
+    run();
+    const id = window.setInterval(run, 300_000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(id);
+    };
+  }, [healthTick]);
+
+  const refreshHealth = useCallback(() => setHealthTick((t) => t + 1), []);
+
+  const tokenBadgeClass =
+    tokenState === 'ok' ? 'llm-token-badge--ok'
+    : tokenState === 'checking' || tokenState === 'not_configured' ? ''
+    : 'llm-token-badge--error';
+  const tokenDotClass =
+    tokenState === 'ok' ? 'badge-dot--ok'
+    : tokenState === 'checking' || tokenState === 'not_configured' ? 'badge-dot--checking'
+    : 'badge-dot--error';
+  const tokenLabel =
+    tokenState === 'checking' ? 'API-Key: wird geprüft …'
+    : tokenState === 'not_configured' ? 'API-Key: nicht konfiguriert'
+    : tokenState === 'ok' ? `API-Key gültig · ${tokenInfo.model}`
+    : tokenState === 'invalid' ? 'API-Key: ungültig'
+    : 'API-Key: nicht prüfbar';
+  const tokenTitle =
+    tokenState === 'checking' ? 'API-Key wird geprüft …'
+    : tokenState === 'not_configured'
+      ? 'Es ist kein KI-Proxy konfiguriert. KI-Funktionen sind deaktiviert.'
+    : tokenState === 'ok'
+      ? `API-Key gültig.\nAnbieter: Fraunhofer (FhGenie)\nModell: ${tokenInfo.model}\nGeprüft: ${tokenInfo.checkedAt}`
+      : tokenState === 'invalid'
+        ? `${API_KEY_INVALID_MESSAGE}\n\nGeprüft: ${tokenInfo.checkedAt}`
+        : `Health-Check fehlgeschlagen: ${tokenInfo.detail || 'unbekannter Fehler'}`;
+
   if (phase === 'login') {
     return (
       <LoginScreen onSubmit={handleLogin} busy={busy} error={error} />
@@ -79,17 +174,32 @@ export default function App() {
 
   if (phase === 'upload') {
     return (
-      <UploadScreen onFile={handleFile} busy={busy} error={error} />
+      <UploadScreen onFiles={handleFiles} busy={busy} error={error} />
     );
   }
 
   return (
     <div className="app">
       <header className="topbar">
-        <h1>TOP 100 – Partner-Auswertung</h1>
+        <div className="topbar-brand">
+          <img src="top100-logo-dark.svg" alt="TOP 100" className="logo logo-top100" />
+          <div className="topbar-title">
+            <h1>TOP 100 – Partner-Auswertung</h1>
+          </div>
+          <img src="iao-dark.svg" alt="Fraunhofer IAO" className="logo logo-iao" />
+        </div>
         <div className="topbar-actions">
           <span className="badge ram">RAM-only</span>
           {isLlmEnabled() && <span className="badge llm">KI-Auswertung verfügbar</span>}
+          <button
+            type="button"
+            className={`badge llm-token-badge llm-token-badge--button ${tokenBadgeClass}`}
+            title={tokenTitle}
+            onClick={() => setAdminOpen(true)}
+          >
+            <span className={`badge-dot ${tokenDotClass}`} aria-hidden="true" />
+            {tokenLabel}
+          </button>
           <button className="btn danger" onClick={handlePurge}>
             Daten löschen
           </button>
@@ -105,12 +215,23 @@ export default function App() {
               {' '}· {ingestInfo.unmatchedColumns.length} nicht zugeordnet
             </span>
           )}
+          {ingestInfo.files.length > 1 && (
+            <span className="ingest-files">
+              {' '}· Dateien: {ingestInfo.files.map((f) =>
+                `${f.fileName} (${f.rows} Zeilen, ${f.matched}/${f.columns} zugeordnet)`
+              ).join(' | ')}
+            </span>
+          )}
         </div>
       )}
       <nav className="tabs">
+        <button className={view === 'scoring' ? 'tab active' : 'tab'} onClick={() => { setView('scoring'); setSelected(null); }}>Bewertung</button>
+        <button className={view === 'overall' ? 'tab active' : 'tab'} onClick={() => { setView('overall'); setSelected(null); }}>Gesamtergebnis</button>
         <button className={view === 'overview' ? 'tab active' : 'tab'} onClick={() => { setView('overview'); setSelected(null); }}>Übersicht</button>
-        <button className={view === 'crosstab' ? 'tab active' : 'tab'} onClick={() => { setView('crosstab'); setSelected(null); }}>Kreuztabelle</button>
         <button className={view === 'timeseries' ? 'tab active' : 'tab'} onClick={() => { setView('timeseries'); setSelected(null); }}>Zeitreihe</button>
+        <button className={view === 'data' ? 'tab active' : 'tab'} onClick={() => { setView('data'); setSelected(null); }}>Datenreiter</button>
+        <button className={view === 'plausibility' ? 'tab active' : 'tab'} onClick={() => { setView('plausibility'); setSelected(null); }}>Wirkung der Innovation</button>
+        <button className={view === 'zukunft' ? 'tab active' : 'tab'} onClick={() => { setView('zukunft'); setSelected(null); }}>Zukunftsagenda</button>
       </nav>
       {view === 'overview' && !selected && overview && (
         <OverviewTable entries={overview} onSelect={handleSelect} />
@@ -118,8 +239,100 @@ export default function App() {
       {view === 'overview' && selected && (
         <DetailView entry={selected} onBack={handleBack} />
       )}
-      {view === 'crosstab' && <CrosstabView columns={ingestInfo?.columns ?? []} store={store} />}
       {view === 'timeseries' && <TimeseriesView columns={ingestInfo?.columns ?? []} store={store} />}
+      {view === 'data' && <DataBrowserView columns={ingestInfo?.columns ?? []} store={store} />}
+      {view === 'plausibility' && <PlausibilityView store={store} overallResult={overallRun.result} />}
+      {view === 'zukunft' && <ZukunftView store={store} overallResult={overallRun.result} />}
+      {view === 'overall' && <GesamtView store={store} run={overallRun} setRun={setOverallRun} scoringResult={scoringResult} />}
+      {view === 'scoring' && scoringResult && scoringConfig && (
+        <ScoringView
+          result={scoringResult}
+          config={scoringConfig}
+          onConfigChange={(next) => {
+            setScoringConfig(next);
+            void (async () => {
+              const rawRows = (await query('SELECT * FROM responses ORDER BY rowid')) as Record<string, string>[];
+              const result = computeScoring(rawRows, { original: store.originalByNewName.bind(store) }, next);
+              setScoringResult(result);
+            })();
+          }}
+        />
+      )}
+      {adminOpen && (
+        <AdminKeyDialog
+          onClose={() => setAdminOpen(false)}
+          onSaved={() => { setAdminOpen(false); refreshHealth(); }}
+        />
+      )}
+    </div>
+  );
+}
+
+function AdminKeyDialog({ onClose, onSaved }: {
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const [adminCode, setAdminCode] = useState('');
+  const [apiKey, setApiKey] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!adminCode || !apiKey) return;
+    setBusy(true);
+    setError('');
+    const r = await setLlmApiKey(adminCode, apiKey);
+    setBusy(false);
+    if (r.ok) {
+      onSaved();
+    } else {
+      setError(r.error);
+    }
+  };
+
+  return (
+    <div className="admin-overlay" onClick={onClose}>
+      <div className="admin-card" onClick={(e) => e.stopPropagation()}>
+        <h2>API-Key verwalten</h2>
+        <p className="notice small">
+          Hier kann ausschließlich der Betreiber den Fraunhofer-API-Key
+          für die KI-Auswertung hinterlegen. Der Key wird nur an den
+          zentralen Proxy übertragen und niemals im Browser gespeichert.
+        </p>
+        <form onSubmit={submit}>
+          <label className="admin-label">
+            Admin-Code
+            <input
+              type="password"
+              value={adminCode}
+              onChange={(e) => setAdminCode(e.target.value)}
+              placeholder="Admin-Code"
+              autoFocus
+              autoComplete="off"
+            />
+          </label>
+          <label className="admin-label">
+            Fraunhofer-API-Key
+            <input
+              type="password"
+              value={apiKey}
+              onChange={(e) => setApiKey(e.target.value)}
+              placeholder="API-Key"
+              autoComplete="off"
+            />
+          </label>
+          <div className="admin-actions">
+            <button type="button" className="btn secondary" onClick={onClose} disabled={busy}>
+              Abbrechen
+            </button>
+            <button type="submit" className="btn primary" disabled={busy || !adminCode || !apiKey}>
+              {busy ? 'Speichern…' : 'Key setzen'}
+            </button>
+          </div>
+        </form>
+        {error && <p className="error">{error}</p>}
+      </div>
     </div>
   );
 }
@@ -133,6 +346,10 @@ function LoginScreen({ onSubmit, busy, error }: {
   return (
     <div className="login-wrap">
       <div className="login-card">
+        <div className="login-logos">
+          <img src="top100-logo-dark.svg" alt="TOP 100" className="logo logo-top100" />
+          <img src="iao-dark.svg" alt="Fraunhofer IAO" className="logo logo-iao" />
+        </div>
         <h1>TOP 100 – Partner-Auswertung</h1>
         <p className="notice">
           Diese Auswertungsplattform speichert keine Unternehmensdaten.
@@ -168,8 +385,8 @@ function LoginScreen({ onSubmit, busy, error }: {
   );
 }
 
-function UploadScreen({ onFile, busy, error }: {
-  onFile: (f: File) => void;
+function UploadScreen({ onFiles, busy, error }: {
+  onFiles: (files: File[]) => void;
   busy: boolean;
   error: string;
 }) {
@@ -177,6 +394,10 @@ function UploadScreen({ onFile, busy, error }: {
   const inputRef = useRef<HTMLInputElement>(null);
   return (
     <div className="upload-wrap">
+      <div className="upload-head">
+        <img src="top100-logo-dark.svg" alt="TOP 100" className="logo logo-top100" />
+        <img src="iao-dark.svg" alt="Fraunhofer IAO" className="logo logo-iao" />
+      </div>
       <div
         className={`dropzone ${drag ? 'drag' : ''}`}
         onDragOver={(e) => { e.preventDefault(); setDrag(true); }}
@@ -184,21 +405,27 @@ function UploadScreen({ onFile, busy, error }: {
         onDrop={(e) => {
           e.preventDefault();
           setDrag(false);
-          const f = e.dataTransfer.files[0];
-          if (f) onFile(f);
+          const files = Array.from(e.dataTransfer.files).filter((f) => f.name.toLowerCase().endsWith('.csv'));
+          if (files.length > 0) onFiles(files);
         }}
         onClick={() => inputRef.current?.click()}
       >
-        <p>LimeSurvey-Datensatz hier ablegen</p>
-        <p className="small">CSV-Datei (Komma- oder Semikolon-getrennt)</p>
+        <p>LimeSurvey-Datensätze hier ablegen</p>
+        <p className="small">
+          Eine oder mehrere CSV-Dateien (Komma- oder Semikolon-getrennt) — z.&nbsp;B.
+          alter und neuer Fragebogen gemeinsam. Beide Formate werden automatisch
+          zusammengeführt (Spalten-Vereinigung, fehlende Spalten bleiben leer).
+        </p>
         <input
           ref={inputRef}
           type="file"
           accept=".csv,text/csv"
+          multiple
           hidden
           onChange={(e) => {
-            const f = e.target.files?.[0];
-            if (f) onFile(f);
+            const files = Array.from(e.target.files ?? []);
+            if (files.length > 0) onFiles(files);
+            e.target.value = '';
           }}
         />
       </div>

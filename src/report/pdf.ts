@@ -1,0 +1,723 @@
+// ---------------------------------------------------------------------------
+// pdf.ts — Zeichen-Primitiven für die Innovationsbilanz-PDFs.
+//
+// Koordinaten-Konvention: ALLE y-Werte sind Abstände von der SEITENOBERKANTE
+// (Top-Left), passend zu den PyMuPDF-Vermessungen der Design-Vorlage.
+// pdf-lib arbeitet nativ mit Bottom-Left-Koordinaten; die Umrechnung passiert
+// ausschließlich zentral über toNative(). Text fließt immer nach UNTEN;
+// Rückgabewerte sind Cursor-Positionen (Glyphen-Oberkante der Folgezeile),
+// an die sich weitere Blöcke ketten lassen.
+// ---------------------------------------------------------------------------
+
+import {
+  PDFDocument,
+  PDFPage,
+  PDFFont,
+  StandardFonts,
+  rgb,
+  type RGB,
+} from 'pdf-lib';
+import fontkit from '@pdf-lib/fontkit';
+import type { ReportAssets } from './assets';
+
+export const PAGE_W = 595.28;
+export const PAGE_H = 841.89;
+export const MARGIN = 57;
+export const CONTENT_W = PAGE_W - MARGIN * 2;
+
+/** Top-Left-y in natives pdf-lib-Bottom-Left-y. */
+export function toNative(y: number): number {
+  return PAGE_H - y;
+}
+
+/** Farbwelt: schwarz · weiß · gold (TOP 100). */
+export const C = {
+  gold: rgb(0xae / 255, 0x93 / 255, 0x70 / 255),
+  goldLight: rgb(0xd4 / 255, 0xc3 / 255, 0xa6 / 255),
+  green: rgb(0x00 / 255, 0x79 / 255, 0x6f / 255),
+  greenDark: rgb(0x00 / 255, 0x46 / 255, 0x3f / 255),
+  teal: rgb(0x00 / 255, 0xa7 / 255, 0x9d / 255),
+  offWhite: rgb(0xed / 255, 0xe8 / 255, 0xe1 / 255),
+  darkText: rgb(0x1e / 255, 0x2a / 255, 0x2a / 255),
+  gray: rgb(0x6e / 255, 0x76 / 255, 0x76 / 255),
+  white: rgb(1, 1, 1),
+  black: rgb(0.02, 0.03, 0.04),
+  barTrack: rgb(0xe6 / 255, 0xe2 / 255, 0xdb / 255),
+  barTrackDark: rgb(0x3a / 255, 0x44 / 255, 0x44 / 255),
+  firmGold: rgb(0xe2 / 255, 0xad / 255, 0x5b / 255),
+  firmGoldFill: rgb(0xf3 / 255, 0xe0 / 255, 0xc2 / 255),
+  benchmarkLine: rgb(0x8a / 255, 0x93 / 255, 0x93 / 255),
+  benchmarkLineDark: rgb(0x9a / 255, 0xa4 / 255, 0xa4 / 255),
+  gridLine: rgb(0xd8 / 255, 0xd4 / 255, 0xcc / 255),
+  gridLineDark: rgb(0x3a / 255, 0x44 / 255, 0x44 / 255),
+  hintBox: rgb(0xf6 / 255, 0xf3 / 255, 0xee / 255),
+  hintBorder: rgb(0xd4 / 255, 0xc3 / 255, 0xa6 / 255),
+  frame: rgb(0xbd / 255, 0xb8 / 255, 0xb0 / 255),
+};
+
+/** Approximierter Font-Aszent (Anteil der Schriftgröße über der Baseline). */
+const ASCENT = 0.75;
+
+export interface ReportFonts {
+  serifRegular: PDFFont;
+  serifBold: PDFFont;
+  serifSemibold: PDFFont;
+  sansLight: PDFFont;
+  sansRegular: PDFFont;
+  sansSemibold: PDFFont;
+  sansBold: PDFFont;
+}
+
+export interface PageContext {
+  doc: PDFDocument;
+  page: PDFPage;
+  fonts: ReportFonts;
+  dark: boolean;
+}
+
+export interface RadarAxis {
+  label: string;
+  value: number | null;
+  benchmark?: number | null;
+}
+
+export interface LegendItem {
+  color: RGB;
+  label: string;
+  dashed?: boolean;
+  /** Durchgezogene Linie statt Quadrat (z. B. TOP-100-Marker). */
+  line?: boolean;
+}
+
+// --- Textgrundlagen ---------------------------------------------------------
+
+export function lineHeight(size: number): number {
+  return size * 1.48;
+}
+
+export function textWidth(text: string, font: PDFFont, size: number): number {
+  try {
+    return font.widthOfTextAtSize(text, size);
+  } catch {
+    return 0.5 * size * text.length;
+  }
+}
+
+export function wrapText(
+  text: string,
+  font: PDFFont,
+  size: number,
+  maxWidth: number,
+): string[] {
+  const out: string[] = [];
+  for (const para of text.split('\n')) {
+    if (para.length === 0) {
+      out.push('');
+      continue;
+    }
+    const words = para.split(/\s+/).filter((w) => w.length > 0);
+    if (words.length === 0) {
+      out.push('');
+      continue;
+    }
+    let line = '';
+    for (const word of words) {
+      const next = line.length === 0 ? word : `${line} ${word}`;
+      if (line.length === 0 || textWidth(next, font, size) <= maxWidth) {
+        line = next;
+      } else {
+        out.push(line);
+        line = word;
+      }
+    }
+    out.push(line);
+  }
+  return out;
+}
+
+export interface DrawTextOptions {
+  font: PDFFont;
+  size: number;
+  color?: RGB;
+  x?: number;
+  /** Glyphen-Oberkante der ersten Zeile (Top-Left). */
+  y: number;
+  maxWidth?: number;
+  align?: 'left' | 'center' | 'right';
+  leading?: number;
+}
+
+/**
+ * Zeichnet Text mit automatischem Umbruch. y ist die Glyphen-Oberkante der
+ * ersten Zeile (Top-Left), Zeilen fließen nach unten. Rückgabe: Cursor
+ * (Glyphen-Oberkante der Folgezeile) für Chaining.
+ */
+export function drawText(
+  page: PDFPage,
+  text: string,
+  opts: DrawTextOptions,
+): number {
+  const {
+    font,
+    size,
+    color = C.darkText,
+    x = MARGIN,
+    y,
+    maxWidth = CONTENT_W,
+    align = 'left',
+    leading = lineHeight(size),
+  } = opts;
+  let cursor = y;
+  for (const para of text.split('\n')) {
+    const lines = para.length > 0 ? wrapText(para, font, size, maxWidth) : [''];
+    for (const line of lines) {
+      if (line.length > 0) {
+        const w = textWidth(line, font, size);
+        let lx = x;
+        if (align === 'center') lx = x + (maxWidth - w) / 2;
+        else if (align === 'right') lx = x + maxWidth - w;
+        page.drawText(line, {
+          x: lx,
+          y: toNative(cursor + ASCENT * size),
+          size,
+          font,
+          color,
+        });
+      }
+      cursor += leading;
+    }
+  }
+  return cursor;
+}
+
+// --- Seitenbausteine --------------------------------------------------------
+
+/** Kicker (goldene Vorzeile) am Seitenkopf — mit Gold-Balken darüber (Vorlage). */
+export function drawKicker(ctx: PageContext, text: string, y = 74): number {
+  ctx.page.drawRectangle({
+    x: MARGIN,
+    y: toNative(y - 12),
+    width: 42,
+    height: 2.8,
+    color: C.gold,
+  });
+  return drawText(ctx.page, text, {
+    font: ctx.fonts.sansBold,
+    size: 9.5,
+    color: ctx.dark ? C.goldLight : C.gold,
+    x: MARGIN,
+    y,
+    maxWidth: CONTENT_W,
+  });
+}
+
+/** Hauptüberschrift in Serif. */
+export function drawH1(
+  ctx: PageContext,
+  text: string,
+  y = 90,
+  size = 30,
+): number {
+  return drawText(ctx.page, text, {
+    font: ctx.fonts.serifRegular,
+    size,
+    color: ctx.dark ? C.white : C.darkText,
+    x: MARGIN,
+    y,
+    maxWidth: CONTENT_W,
+    leading: size * 1.12,
+  });
+}
+
+/** Fußzeile: Seitenzahl · Sektion · rechtsbündiger Text; Trennlinie davor (Vorlage). */
+export function drawFooter(
+  ctx: PageContext,
+  pageNo: number,
+  section: string,
+  right: string,
+): void {
+  const color = ctx.dark ? C.goldLight : C.gray;
+  ctx.page.drawLine({
+    start: { x: 80, y: toNative(804.6) },
+    end: { x: 106, y: toNative(804.6) },
+    thickness: 0.5,
+    color: ctx.dark ? C.goldLight : C.darkText,
+  });
+  const base = { font: ctx.fonts.sansRegular, size: 8, color, y: 800 };
+  drawText(ctx.page, String(pageNo).padStart(2, '0'), {
+    ...base,
+    x: 57,
+    maxWidth: 40,
+  });
+  drawText(ctx.page, section, { ...base, x: 111, maxWidth: 260 });
+  drawText(ctx.page, right, {
+    ...base,
+    x: MARGIN,
+    maxWidth: CONTENT_W,
+    align: 'right',
+  });
+}
+
+// --- Innovation Power Bar ---------------------------------------------------
+
+export interface PowerBarOptions {
+  x: number;
+  /** Balken-Oberkante (Top-Left). */
+  y: number;
+  width: number;
+  height?: number;
+  value: number | null;
+  top100?: number | null;
+  top10?: number | null;
+  dark?: boolean;
+  label?: string;
+  labelSize?: number;
+  /** Abstand Balken-Unterkante → Glyphen-Oberkante Label. */
+  labelGap?: number;
+  valueText?: string;
+}
+
+export function drawPowerBar(ctx: PageContext, opts: PowerBarOptions): void {
+  const {
+    x,
+    y,
+    width,
+    height = 8,
+    value,
+    top100 = null,
+    top10 = null,
+    dark = false,
+    label,
+    labelSize = 9,
+    labelGap = 12,
+    valueText,
+  } = opts;
+  const track = dark ? C.barTrackDark : C.barTrack;
+  ctx.page.drawRectangle({
+    x,
+    y: toNative(y + height),
+    width,
+    height,
+    color: track,
+  });
+  const v = value === null ? 0 : Math.min(100, Math.max(0, value));
+  if (value !== null && v > 0) {
+    ctx.page.drawRectangle({
+      x,
+      y: toNative(y + height),
+      width: (v / 100) * width,
+      height,
+      color: C.green,
+    });
+  }
+  const marker = (m: number) => {
+    const mx = x + (Math.min(100, Math.max(0, m)) / 100) * width;
+    ctx.page.drawLine({
+      start: { x: mx, y: toNative(y) },
+      end: { x: mx, y: toNative(y + height) },
+      thickness: 2,
+      color: dark ? C.benchmarkLineDark : C.benchmarkLine,
+    });
+  };
+  if (top100 !== null) marker(top100);
+  if (top10 !== null) marker(top10);
+  if (label === undefined && valueText === undefined) return;
+  const ly = y + height + labelGap;
+  if (label) {
+    drawText(ctx.page, label, {
+      font: ctx.fonts.sansSemibold,
+      size: labelSize,
+      color: dark ? C.offWhite : C.darkText,
+      x,
+      y: ly,
+      maxWidth: Math.max(40, width - 44),
+    });
+  }
+  if (valueText) {
+    const w = textWidth(valueText, ctx.fonts.sansRegular, labelSize);
+    drawText(ctx.page, valueText, {
+      font: ctx.fonts.sansRegular,
+      size: labelSize,
+      color: dark ? C.offWhite : C.darkText,
+      x: x + width - w,
+      y: ly,
+      maxWidth: w,
+    });
+  }
+}
+
+// --- Vertikale Index-Bar (GF-Detail, Vorlage S. 13) --------------------------
+
+export interface VerticalIndexBarOptions {
+  /** Linke Kante des Track-Rahmens. */
+  x: number;
+  /** Oberkante des Track-Rahmens (Top-Left). */
+  y: number;
+  /** Außenbreite inkl. Rahmen. */
+  width: number;
+  /** Außenhöhe inkl. Rahmen. */
+  height: number;
+  /** Rahmenstärke. */
+  frame?: number;
+  value: number | null;
+  top100?: number | null;
+  top10?: number | null;
+  /** x-Position der Marker-Texte (Glyphen-Oberkante = y-Param der drawText-Aufrufe im Caller). */
+  labelX: number;
+}
+
+/**
+ * Vertikale Balkengrafik mit Benchmark-Markern nach Vorlage S. 13:
+ * Track-Rahmen (#bdb8b0), Track-Fill offWhite, Wert-Fill teal von unten,
+ * 9 Ticks greenDark, gestrichelte TOP-10- und solide TOP-100-Markerlinie
+ * mit Beschriftung rechts. Marker nur bei Wert ≠ null.
+ */
+export function drawVerticalIndexBar(
+  ctx: PageContext,
+  opts: VerticalIndexBarOptions,
+): void {
+  const {
+    x,
+    y,
+    width,
+    height,
+    frame = 4,
+    value,
+    top100 = null,
+    top10 = null,
+    labelX,
+  } = opts;
+  const innerX = x + frame;
+  const innerW = width - frame * 2;
+  const innerTop = y + frame;
+  const innerH = height - frame * 2;
+
+  // Track-Rahmen
+  ctx.page.drawRectangle({
+    x,
+    y: toNative(y + height),
+    width,
+    height,
+    borderColor: C.frame,
+    borderWidth: 1,
+  });
+  // Track-Fill
+  ctx.page.drawRectangle({
+    x: innerX,
+    y: toNative(y + height - frame),
+    width: innerW,
+    height: innerH,
+    color: C.offWhite,
+  });
+  // Wert-Fill von unten
+  if (value !== null) {
+    const v = Math.min(100, Math.max(0, value));
+    const fillH = (v / 100) * innerH;
+    ctx.page.drawRectangle({
+      x: innerX,
+      y: toNative(innerTop + innerH),
+      width: innerW,
+      height: fillH,
+      color: C.teal,
+    });
+  }
+  // 9 Ticks
+  const tickStep = innerH / 10;
+  for (let i = 1; i <= 9; i++) {
+    const ty = innerTop + i * tickStep;
+    ctx.page.drawLine({
+      start: { x: innerX + innerW * 0.3, y: toNative(ty) },
+      end: { x: innerX + innerW * 0.7, y: toNative(ty) },
+      thickness: 0.4,
+      color: C.greenDark,
+    });
+  }
+  // Markerlinien + Beschriftung
+  const marker = (pct: number | null, color: RGB, dashed: boolean, label: string) => {
+    if (pct === null) return;
+    const my = innerTop + innerH - (Math.min(100, Math.max(0, pct)) / 100) * innerH;
+    ctx.page.drawLine({
+      start: { x: x - 6, y: toNative(my) },
+      end: { x: x + width + 16, y: toNative(my) },
+      thickness: 0.9,
+      color,
+      dashArray: dashed ? [2, 1.5] : undefined,
+    });
+    ctx.page.drawRectangle({
+      x: x + width + 16,
+      y: toNative(my + 1.5),
+      width: 3,
+      height: 3,
+      color,
+    });
+    drawText(ctx.page, label, {
+      font: ctx.fonts.sansSemibold,
+      size: 10,
+      color: ctx.dark ? C.offWhite : C.darkText,
+      x: labelX,
+      y: my - 6.1,
+      maxWidth: 200,
+    });
+  };
+  marker(top10, C.darkText, true, top10 !== null ? `TOP 10 · ${Math.round(top10)} %` : '');
+  marker(top100, C.green, false, top100 !== null ? `TOP 100 · ${Math.round(top100)} %` : '');
+}
+
+// --- Radar -------------------------------------------------------------------
+
+export interface RadarOptions {
+  cx: number;
+  /** Zentrum (Top-Left). */
+  cy: number;
+  radius: number;
+  axes: RadarAxis[];
+  dark?: boolean;
+  labelSize?: number;
+  rings?: number[];
+}
+
+export function drawRadar(ctx: PageContext, opts: RadarOptions): void {
+  const {
+    cx,
+    cy,
+    radius,
+    axes,
+    dark = false,
+    labelSize = 8,
+    rings = [20, 40, 60, 80, 100],
+  } = opts;
+  const n = axes.length;
+  if (n < 3) return;
+
+  const ncy = toNative(cy);
+  // Achse 0 zeigt nach OBEN; Winkel verlaufen im Uhrzeigersinn.
+  const angle = (i: number): number => ((90 + (i * 360) / n) * Math.PI) / 180;
+  const vertex = (i: number, r: number): [number, number] => {
+    const a = angle(i);
+    return [cx + r * Math.cos(a), ncy + r * Math.sin(a)];
+  };
+  // drawSvgPath transformiert mit translate(x,y) + scale(1,-1):
+  // Pfadpunkt (px,py) → nativ (x+px, y-py). Mit x=0/y=0 und negierter
+  // nativer y-Koordinate im Pfad bleiben die berechneten Punkte erhalten.
+  const svgPath = (pts: [number, number][]): string =>
+    `${pts
+      .map((p, i) => `${i === 0 ? 'M' : 'L'} ${p[0].toFixed(2)} ${(-p[1]).toFixed(2)}`)
+      .join(' ')} Z`;
+
+  const gridColor = dark ? C.gridLineDark : C.gridLine;
+
+  for (const ring of rings) {
+    const r = (Math.min(100, Math.max(0, ring)) / 100) * radius;
+    ctx.page.drawSvgPath(
+      svgPath(Array.from({ length: n }, (_, i) => vertex(i, r))),
+      { x: 0, y: 0, borderColor: gridColor, borderWidth: 0.5 },
+    );
+  }
+
+  for (let i = 0; i < n; i++) {
+    const [ex, ey] = vertex(i, radius);
+    ctx.page.drawLine({
+      start: { x: cx, y: ncy },
+      end: { x: ex, y: ey },
+      thickness: 0.5,
+      color: gridColor,
+    });
+  }
+
+  if (axes.every((ax) => ax.benchmark != null)) {
+    const pts = axes.map((ax, i) =>
+      vertex(i, ((ax.benchmark ?? 0) / 100) * radius),
+    );
+    ctx.page.drawSvgPath(svgPath(pts), {
+      x: 0,
+      y: 0,
+      borderColor: dark ? C.benchmarkLineDark : C.benchmarkLine,
+      borderWidth: 0.8,
+      borderDashArray: [3, 2],
+    });
+  }
+
+  const firmPts = axes.map((ax, i) => vertex(i, ((ax.value ?? 0) / 100) * radius));
+  ctx.page.drawSvgPath(svgPath(firmPts), {
+    x: 0,
+    y: 0,
+    color: C.firmGoldFill,
+    borderColor: C.firmGold,
+    borderWidth: 1.2,
+  });
+
+  for (let i = 0; i < n; i++) {
+    const a = angle(i);
+    const lx = cx + (radius + 14) * Math.cos(a);
+    const ly = cy - (radius + 14) * Math.sin(a);
+    const label = axes[i].label;
+    const w = textWidth(label, ctx.fonts.sansRegular, labelSize);
+    const x = Math.max(MARGIN, Math.min(lx - w / 2, PAGE_W - MARGIN - w));
+    drawText(ctx.page, label, {
+      font: ctx.fonts.sansRegular,
+      size: labelSize,
+      color: dark ? C.offWhite : C.darkText,
+      x,
+      y: ly - labelSize / 2,
+      maxWidth: w + 2,
+    });
+  }
+}
+
+// --- Legende / Hinweisbox / Logo ---------------------------------------------
+
+export function drawLegend(
+  ctx: PageContext,
+  items: LegendItem[],
+  x: number,
+  y: number,
+): void {
+  const size = 8;
+  let cx = x;
+  for (const item of items) {
+    if (item.dashed || item.line) {
+      ctx.page.drawLine({
+        start: { x: cx, y: toNative(y + size / 2) },
+        end: { x: cx + 14, y: toNative(y + size / 2) },
+        thickness: 1.2,
+        color: item.color,
+        dashArray: item.dashed ? [3, 2] : undefined,
+      });
+    } else {
+      ctx.page.drawRectangle({
+        x: cx,
+        y: toNative(y + size),
+        width: 14,
+        height: size,
+        color: item.color,
+      });
+    }
+    drawText(ctx.page, item.label, {
+      font: ctx.fonts.sansRegular,
+      size,
+      color: ctx.dark ? C.offWhite : C.darkText,
+      x: cx + 18,
+      y,
+      maxWidth: 140,
+    });
+    cx += 18 + textWidth(item.label, ctx.fonts.sansRegular, size) + 14;
+  }
+}
+
+/** Hinweisbox; y = Oberkante, Rückgabe = Unterkante (Top-Left). */
+export function drawHintBox(
+  ctx: PageContext,
+  text: string,
+  y: number,
+  height?: number,
+): number {
+  const size = 9;
+  const leading = lineHeight(size);
+  const pad = 10;
+  const lines = wrapText(text, ctx.fonts.sansRegular, size, CONTENT_W - pad * 2);
+  const h = height ?? pad * 2 + lines.length * leading;
+  ctx.page.drawRectangle({
+    x: MARGIN,
+    y: toNative(y + h),
+    width: CONTENT_W,
+    height: h,
+    color: C.hintBox,
+    borderColor: C.hintBorder,
+    borderWidth: 0.8,
+  });
+  drawText(ctx.page, text, {
+    font: ctx.fonts.sansRegular,
+    size,
+    color: C.darkText,
+    x: MARGIN + pad,
+    y: y + pad,
+    maxWidth: CONTENT_W - pad * 2,
+  });
+  return y + h;
+}
+
+/** Logo als PNG; y = Oberkante (Top-Left). Fehlt das Logo → no-op. */
+export async function drawLogo(
+  ctx: PageContext,
+  png: Uint8Array | null,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+): Promise<void> {
+  if (!png) return;
+  try {
+    const image = await ctx.doc.embedPng(png);
+    ctx.page.drawImage(image, { x, y: toNative(y + h), width: w, height: h });
+  } catch {
+    // Logo nicht einbettbar → überspringen
+  }
+}
+
+// --- Seite / Fonts -----------------------------------------------------------
+
+export function newPage(doc: PDFDocument, dark = false): PDFPage {
+  const page = doc.addPage([PAGE_W, PAGE_H]);
+  if (dark) {
+    page.drawRectangle({
+      x: 0,
+      y: 0,
+      width: PAGE_W,
+      height: PAGE_H,
+      color: C.black,
+    });
+  }
+  return page;
+}
+
+export async function embedFonts(
+  doc: PDFDocument,
+  assets: ReportAssets | null,
+): Promise<ReportFonts> {
+  try {
+    doc.registerFontkit(fontkit);
+  } catch {
+    // fontkit nicht verfügbar → Helvetica-Fallback
+  }
+  const fallback = async (): Promise<PDFFont> => {
+    try {
+      return await doc.embedFont(StandardFonts.Helvetica, { subset: false });
+    } catch {
+      return await doc.embedFont(StandardFonts.Helvetica);
+    }
+  };
+  const tryEmbed = async (bytes: Uint8Array | null): Promise<PDFFont> => {
+    if (!bytes) return fallback();
+    try {
+      return await doc.embedFont(bytes, { subset: true });
+    } catch {
+      return fallback();
+    }
+  };
+  const [
+    serifRegular,
+    serifBold,
+    serifSemibold,
+    sansLight,
+    sansRegular,
+    sansSemibold,
+    sansBold,
+  ] = await Promise.all([
+    tryEmbed(assets?.serifRegular ?? null),
+    tryEmbed(assets?.serifBold ?? null),
+    tryEmbed(assets?.serifSemibold ?? null),
+    tryEmbed(assets?.sansLight ?? null),
+    tryEmbed(assets?.sansRegular ?? null),
+    tryEmbed(assets?.sansSemibold ?? null),
+    tryEmbed(assets?.sansBold ?? null),
+  ]);
+  return {
+    serifRegular,
+    serifBold,
+    serifSemibold,
+    sansLight,
+    sansRegular,
+    sansSemibold,
+    sansBold,
+  };
+}

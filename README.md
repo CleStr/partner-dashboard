@@ -23,13 +23,28 @@ Ohne Datensatz **und** Zugangscode ist die Plattform nicht nutzbar.
 2. **CSV-Datei hochladen** — LimeSurvey-Export (Komma- oder Semikolon-getrennt).
    Die Datei wird ausschließlich im Browser-RAM verarbeitet.
 3. Auswertungen nutzen:
+   - **Gesamtergebnis** — Jury-Bewertung aller Unternehmen inkl. Ranking
    - **Übersicht** — alle Variablen mit Kennzahlen; Klick öffnet die Detailansicht
-   - **Kreuztabelle** — zwei Variablen kreuzen
    - **Zeitreihe** — Antworten über die Zeit
+   - **Datenreiter** — Rohdaten durchsuchen
+   - **Wirkung der Innovation** / **Zukunftsagenda** — Plausibilitätsauswertungen
 4. **„Daten löschen"** — entfernt alle Daten aus dem RAM und kehrt zum Upload zurück.
 
 Hinweis: Der Betreiber kann die Nutzung der Plattform protokollieren
 (Zugriffszeiten, IP-Adresse) — nicht jedoch die hochgeladenen Daten.
+
+## API-Key-Status (oben rechts)
+
+Die Topbar zeigt ein Status-Badge mit Ampel-Dot:
+
+- 🟢 **grün** — der zentrale Fraunhofer-API-Key ist gültig
+- 🔴 **rot** — Key ungültig/abgelaufen oder Proxy nicht erreichbar
+- 🟡 **gelb (pulsierend)** — Gültigkeit wird geprüft
+
+Der Key selbst liegt ausschließlich auf dem Proxy — Partner sehen nur den
+Status. **Nur der Betreiber** kann über einen Klick auf das Badge einen
+Dialog öffnen und den Key aktualisieren (geschützt durch den Admin-Code,
+siehe [llm-proxy/README.md](llm-proxy/README.md)).
 
 ## Betrieb (Compamedia)
 
@@ -75,13 +90,16 @@ src/
   mapping.ts         MappingStore, Spalten-Zuordnung
   ingest.ts          CSV-Import (Papaparse → DuckDB)
   stats.ts           alle Kennzahlen als DuckDB-SQL
-  llm.ts             optionale KI-Auswertung (opt-in pro Variable)
-  components/        UI: Übersicht, Detail, Kreuztabelle, Zeitreihe
+  llm.ts             optionale KI-Auswertung + Admin-Key-Verwaltung
+  App.tsx            Phasen (Login/Upload/App), Tabs, Admin-Dialog
+  style.css          TOP100-Design (schwarz/weiß/gold)
+  components/        UI: Gesamtergebnis, Übersicht, Detail, Zeitreihe, Datenreiter
 scripts/
   encrypt-mapping.mjs  Build-time-Verschlüsselung
 llm-proxy/
   server.mjs         Fraunhofer-API-Proxy (separate Doku)
 public/encrypted/   verschlüsseltes Mapping (wird mit deployt)
+public/             Logos: TOP100 + Fraunhofer IAO (inkl. Dark-Varianten)
 ```
 
 ### KI-Auswertung aktivieren
