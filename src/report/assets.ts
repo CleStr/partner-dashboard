@@ -23,8 +23,24 @@ export interface ReportAssets {
   iaoLight: Uint8Array | null;
   /** Porträt Prof. Hölzle (Vorwort-Seite, PNG) */
   hoenzle: Uint8Array | null;
-  /** Cover-Hintergrundfoto (PNG) */
+  /** Cover-Hintergrund: grüner Vorlagen-Verlauf (PNG) */
   coverBg: Uint8Array | null;
+  /** TOC-Hintergrund: grüner Verlauf mit Kunst unten rechts (PNG) */
+  bgToc: Uint8Array | null;
+  /** Methodik-Divider-Hintergrund: grüner Verlauf (PNG) */
+  bgDivider: Uint8Array | null;
+  /** Index-Hero-Hintergrund: grüner Verlauf, Index-Bar ausgespart (PNG) */
+  bgIndex: Uint8Array | null;
+  /** Rückseiten-Hintergrund: grüner Verlauf (PNG) */
+  bgBack: Uint8Array | null;
+  /** Hebel-Band (Gradient + Gold-Kurven) aus der Vorlage, Text entfernt (PNG) */
+  bandLever: Uint8Array | null;
+  /** TOP-Innovatoren-Foto (S. 6 Photo-Box, PNG) */
+  top100Photo: Uint8Array | null;
+  /** Beige-Grafik „seit 1993" (S. 6, PNG) */
+  graphic1993: Uint8Array | null;
+  /** Fraunhofer-IAO-Logo mit grünem Symbol (S. 6, PNG) */
+  iaoLogo: Uint8Array | null;
 }
 
 const FONT_FILES = {
@@ -90,18 +106,27 @@ export async function loadReportAssets(): Promise<ReportAssets> {
   const base = import.meta.env.BASE_URL ?? '/';
   const [sansLight, sansRegular, sansSemibold, sansBold, serifRegular, serifSemibold, serifBold] =
     await Promise.all(Object.values(FONT_FILES).map((f) => fetchBytes(base + f)));
-  const [top100Dark, top100Light, iaoDark, iaoLight, hoenzle, coverBg] = await Promise.all([
+  const [top100Dark, top100Light, iaoDark, iaoLight, hoenzle, coverBg, bgToc, bgDivider, bgIndex, bgBack, bandLever, top100Photo, graphic1993, iaoLogo] = await Promise.all([
     rasterizeSvg(base + 'top100-logo-dark.svg', 137, 137),
     rasterizeSvg(base + 'top100-logo.svg', 137, 137),
     rasterizeSvg(base + 'iao-dark.svg', 258, 72),
     rasterizeSvg(base + 'iao.svg', 258, 72),
     fetchBytes(base + 'hoenzle.png'),
-    fetchBytes(base + 'cover-bg.png'),
+    fetchBytes(base + 'bg-cover-green.png'),
+    fetchBytes(base + 'bg-toc-green.png'),
+    fetchBytes(base + 'bg-divider-green.png'),
+    fetchBytes(base + 'bg-index-green-nobar.png'),
+    fetchBytes(base + 'bg-back-green.png'),
+    fetchBytes(base + 'band-lever.png'),
+    fetchBytes(base + 'top100-photo.png'),
+    fetchBytes(base + 'graphic-1993.png'),
+    fetchBytes(base + 'iao-logo-s6.png'),
   ]);
   return {
     sansLight, sansRegular, sansSemibold, sansBold,
     serifRegular, serifSemibold, serifBold,
     top100Dark, top100Light, iaoDark, iaoLight,
-    hoenzle, coverBg,
+    hoenzle, coverBg, bgToc, bgDivider, bgIndex, bgBack, bandLever,
+    top100Photo, graphic1993, iaoLogo,
   };
 }

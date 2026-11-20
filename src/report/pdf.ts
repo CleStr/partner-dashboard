@@ -559,8 +559,9 @@ export function drawRadar(ctx: PageContext, opts: RadarOptions): void {
   if (n < 3) return;
 
   const ncy = toNative(cy);
-  // Achse 0 zeigt nach OBEN; Winkel verlaufen GEGEN den Uhrzeigersinn
-  // (Vorlage: erstes Feld links oben, im Uhrzeigersinn von oben gelesen).
+  // Achse 0 zeigt nach OBEN, die weiteren Achsen verlaufen im
+  // Uhrzeigersinn (wie in der Vorlage). vertex() liefert bereits
+  // native PDF-Koordinaten (y zeigt nach oben).
   const angle = (i: number): number => ((90 - (i * 360) / n) * Math.PI) / 180;
   const vertex = (i: number, r: number): [number, number] => {
     const a = angle(i);
@@ -611,9 +612,11 @@ export function drawRadar(ctx: PageContext, opts: RadarOptions): void {
       borderWidth: 1.1,
     });
     for (const [qx, qy] of pts) {
+      // qy ist bereits eine native Y-Koordinate (aus vertex()) —
+      // kein toNative() (sonst werden die Marker an der Seite gespiegelt).
       ctx.page.drawCircle({
         x: qx,
-        y: toNative(qy),
+        y: qy,
         size: 1.8,
         color: dark ? C.benchmarkLineDark : C.green,
       });
@@ -644,9 +647,10 @@ export function drawRadar(ctx: PageContext, opts: RadarOptions): void {
     borderWidth: 1.6,
   });
   for (const [qx, qy] of firmPts) {
+    // qy ist bereits nativ; drawRectangle erwartet die untere linke Ecke.
     ctx.page.drawRectangle({
       x: qx - 2.5,
-      y: toNative(qy + 2.5),
+      y: qy - 2.5,
       width: 5,
       height: 5,
       color: C.gold,

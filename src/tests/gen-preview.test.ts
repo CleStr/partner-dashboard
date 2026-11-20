@@ -25,7 +25,7 @@ function readFont(rel: string): Uint8Array {
 describe('preview', () => {
   // Läuft nur bei explizitem Aufruf, damit normale Testläufe kein PDF schreiben:
   //   $env:GEN_PREVIEW='1'; npx vitest run src/tests/gen-preview.test.ts
-  it.skipIf(process.env.GEN_PREVIEW !== '1')('generiert Preview-PDF', async () => {
+  it.skipIf(process.env.GEN_PREVIEW !== '1')('generiert Preview-PDF', { timeout: 120_000 }, async () => {
     // 12 Firmen mit gestreuten Werten, damit Benchmarks + Ränge entstehen
     const names = ['Musterfirma GmbH', 'Alpha GmbH', 'Beta GmbH', 'Gamma GmbH', 'Delta GmbH', 'Epsilon GmbH',
       'Zeta GmbH', 'Eta GmbH', 'Theta GmbH', 'Iota GmbH', 'Kappa GmbH', 'Lambda GmbH'];
@@ -35,12 +35,13 @@ describe('preview', () => {
     const companies: CompanySpec[] = names.map((name, i) => {
       const code = codes[i % codes.length];
       const m1: Record<string, string> = {};
-      for (const item of M1_ITEMS) {
-        // leichte Streuung je Item, damit Radar nicht symmetrisch ist
-        const jitter = (item.newName.length + i) % 3;
+      M1_ITEMS.forEach((item, itemIdx) => {
+        // Streuung über Item-Index UND Firma, damit GF-Mittelwerte variieren
+        // (Name-Länge streut kaum: fast alle Item-Namen sind 6 Zeichen lang)
+        const jitter = (itemIdx + i) % 3;
         const c = ['5', '4', '3', '2', '1'][((Number(code) - 1 + jitter) % 5)];
         m1[item.newName] = c;
-      }
+      });
       return {
         name,
         employees: '100',
@@ -70,7 +71,15 @@ describe('preview', () => {
       iaoDark: null,
       iaoLight: null,
       hoenzle: readFont('hoenzle.png'),
-      coverBg: readFont('cover-bg.png'),
+      coverBg: readFont('bg-cover-green.png'),
+      bgToc: readFont('bg-toc-green.png'),
+      bgDivider: readFont('bg-divider-green.png'),
+      bgIndex: readFont('bg-index-green-nobar.png'),
+      bgBack: readFont('bg-back-green.png'),
+      bandLever: readFont('band-lever.png'),
+      top100Photo: readFont('top100-photo.png'),
+      graphic1993: readFont('graphic-1993.png'),
+      iaoLogo: readFont('iao-logo-s6.png'),
     };
 
     const benchMap = computeBenchmarks(result, GESTALTUNGSFELDER);

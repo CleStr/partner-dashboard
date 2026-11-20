@@ -11,7 +11,7 @@
  *  24 Kontakt · 25 Rückseite (dunkel)
  */
 
-import { PDFDocument } from 'pdf-lib';
+import { PDFDocument, rgb } from 'pdf-lib';
 import type { ScoredCompany } from '../scoring/model';
 import type { ClassBenchmark } from '../scoring/benchmarks';
 import { M2_CATEGORIES, m2CategoryValue } from '../scoring/benchmarks';
@@ -21,7 +21,7 @@ import {
   C, MARGIN, CONTENT_W, PAGE_W, PAGE_H, toNative,
   embedFonts, newPage, drawKicker, drawH1, drawFooter, drawText,
   drawRadar, drawLegend, drawHintBox, drawLogo,
-  drawVerticalIndexBar, textWidth,
+  drawVerticalIndexBar, textWidth, wrapText,
   type PageContext, type RadarAxis, type LegendItem,
 } from './pdf';
 import {
@@ -171,8 +171,10 @@ async function pageCover(
   const ctx: PageContext = { doc, page, fonts, dark: true };
   const name = companyName(company);
 
-  // Hintergrundfoto ganzseitig (Vorlage S. 1: Foto mit leichtem Überstand),
-  // Fallback: dunkler Grund (newPage zeichnet bereits schwarz).
+  // Hintergrundfoto ganzseitig (Vorlage S. 1: Full-Page-Render mit gebackenen
+  // Logos, Chips und Gold-Balken), Fallback: dunkler Grund (newPage zeichnet
+  // bereits schwarz) + SVG-Logos als Notbehelf.
+  let hasBg = false;
   if (assets?.coverBg) {
     try {
       const img = await doc.embedPng(assets.coverBg);
@@ -187,14 +189,23 @@ async function pageCover(
         width: w,
         height: h,
       });
+      hasBg = true;
     } catch {
       // Bild defekt → dunkler Grund bleibt.
     }
   }
-
-  // Logos: TOP100 oben links (Vorlage ~83×74pt), IAO unten links.
-  await drawLogo(ctx, assets?.top100Dark ?? null, MARGIN, 57, 83, 74);
-  await drawLogo(ctx, assets?.iaoDark ?? null, MARGIN, 784, 92, 24.5);
+  if (!hasBg) {
+    // Fallback ohne Hintergrundbild: Logos + Gold-Balken selbst zeichnen.
+    await drawLogo(ctx, assets?.top100Dark ?? null, MARGIN, 57, 83, 74);
+    await drawLogo(ctx, assets?.iaoDark ?? null, MARGIN, 784, 92, 24.5);
+    page.drawRectangle({
+      x: MARGIN,
+      y: toNative(586 + 2.8),
+      width: 42,
+      height: 2.8,
+      color: C.gold,
+    });
+  }
 
   // Titelblock unten links (Vorlage S. 1: Titel 44pt Serif weiß, Firma 19pt
   // goldLight). Auto-Fit: ab 44pt in 1pt-Schritten verkleinern, bis der Titel
@@ -203,72 +214,109 @@ async function pageCover(
   while (titleSize > 36 && textWidth(REPORT_TITLE, fonts.serifRegular, titleSize) > CONTENT_W) {
     titleSize -= 1;
   }
-  // Gold-Balken über dem Titel (Vorlage S. 1).
-  page.drawRectangle({
-    x: MARGIN,
-    y: toNative(586 + 2.8),
-    width: 42,
-    height: 2.8,
-    color: C.gold,
-  });
   drawText(page, REPORT_TITLE, {
     font: fonts.serifRegular, size: titleSize, color: C.white, x: MARGIN,
     y: 618 + 0.287 * titleSize,
     maxWidth: CONTENT_W,
   });
   drawText(page, name, {
-    font: fonts.serifRegular, size: 19, color: C.goldLight, x: MARGIN, y: 685.5,
+    font: fonts.serifRegular, size: 19, color: C.goldLight, x: MARGIN, y: 680,
     maxWidth: CONTENT_W,
   });
 
-  // Credits unten (Vorlage S. 1): links Institut + IAO-Logo, rechts Autoren
+  // Credits unten (Vorlage S. 1): links Institut, rechts Autoren
   // (rechtsbündig)
   drawText(page, 'Wissenschaftlich geleitet vom', {
-    font: fonts.sansRegular, size: 8, color: C.white, x: MARGIN, y: 772.3,
+    font: fonts.sansRegular, size: 8, color: C.white, x: MARGIN, y: 770,
   });
   drawText(page, 'Autorinnen und Autoren', {
-    font: fonts.sansRegular, size: 7, color: C.white, x: MARGIN, y: 772,
+    font: fonts.sansRegular, size: 7, color: C.white, x: MARGIN, y: 770,
     maxWidth: CONTENT_W, align: 'right',
   });
   drawText(page, 'Prof. Dr. habil. Katharina Hölzle', {
-    font: fonts.sansRegular, size: 7, color: C.white, x: MARGIN, y: 781.5,
+    font: fonts.sansRegular, size: 7, color: C.white, x: MARGIN, y: 779.5,
     maxWidth: CONTENT_W, align: 'right',
   });
   drawText(page, 'Dr. Christine Haller · Dr. Clemens Striebing', {
-    font: fonts.sansRegular, size: 7, color: C.white, x: MARGIN, y: 791,
+    font: fonts.sansRegular, size: 7, color: C.white, x: MARGIN, y: 789,
     maxWidth: CONTENT_W, align: 'right',
   });
 }
 
 /** S. 2: Überblick / Inhaltsverzeichnis mit dynamischen Seitenzahlen. */
-function pageToc(ctx: PageContext, company: ScoredCompany): void {
+async function pageToc(
+  ctx: PageContext,
+  company: ScoredCompany,
+  assets: ReportAssets | null,
+): Promise<void> {
   const name = companyName(company);
-  drawKicker(ctx, REPORT_TITLE);
-  drawH1(ctx, 'Überblick', 90);
-  const entries: [string, number][] = [
-    ['Vorwort der wissenschaftlichen Leiterin', 3],
-    ['Management Summary', 4],
-    [`Die innovativsten Unternehmen des Mittelstands ${REPORT_YEAR}`, 6],
-    ['TOP 100-Innovationsanalyse©', 7],
-    ['Methodisches Vorgehen der TOP 100-Innovationsanalyse©', 8],
-    ['Ihr Ergebnis der Innovationsanalyse', 10],
-    ['Innovationsmanagement', 12],
-    ['Innovationskennzahlen', 21],
-    ['TOP-Innovation', 22],
-    ['Ihre Entwicklungspotenziale', 23],
-    ['Kontakt', 24],
-  ];
-  let y = 170;
-  for (const [label, pageNo] of entries) {
-    drawText(ctx.page, label, {
-      font: ctx.fonts.sansRegular, size: 11, color: ctx.dark ? C.offWhite : C.darkText, x: MARGIN, y, maxWidth: CONTENT_W - 40,
-    });
-    drawText(ctx.page, String(pageNo).padStart(2, '0'), {
-      font: ctx.fonts.sansRegular, size: 11, color: C.gold, x: PAGE_W - MARGIN - 40, y,
+  const { page, fonts } = ctx;
+  const doc = page.doc;
+
+  // Hintergrund ganzseitig (Vorlage S. 2: grüner Grund, Gold-Balken und
+  // Grafik gebacken). Gold-Balken des Kickers liegt im Bild → Kicker-Text
+  // direkt zeichnen (ohne zweiten Balken).
+  if (assets?.bgToc) {
+    try {
+      const img = await doc.embedPng(assets.bgToc);
+      page.drawImage(img, { x: 0, y: toNative(PAGE_H), width: PAGE_W, height: PAGE_H });
+    } catch {
+      // Fallback: dunkler Grund (newPage zeichnet bereits schwarz).
+    }
+  }
+  drawText(page, REPORT_TITLE, {
+    font: fonts.sansBold, size: 9.5, color: C.gold, x: MARGIN, y: 74 - 0.14,
+    maxWidth: CONTENT_W,
+  });
+  drawText(page, 'Überblick', {
+    font: fonts.serifRegular, size: 30, color: C.white, x: MARGIN, y: 90 - 0.015 * 30,
+    maxWidth: CONTENT_W,
+  });
+
+  // Drei Ebenen (Vorlage S. 2): Haupt 20pt Serif weiß x=150, Sub 12pt Sans
+  // x=168, SubSub 10.5pt Sans-Light x=186. Seitenzahlen 9.5pt Sans-Bold gold,
+  // rechtsbündig (x=83.4, maxWidth=40); Zahl-y = Text-y + 8 (Haupt) bzw. +3.
+  const tocNum = (pageNo: number, y: number, dy: number): void => {
+    drawText(page, String(pageNo).padStart(2, '0'), {
+      font: fonts.sansBold, size: 9.5, color: C.gold, x: 83.4, y: y + dy,
       maxWidth: 40, align: 'right',
     });
-    y += 30;
-  }
+  };
+  const main = (label: string, pageNo: number, y: number, lines = 1): void => {
+    drawText(page, label, {
+      font: fonts.serifRegular, size: 20, color: C.white, x: 150, y,
+      maxWidth: PAGE_W - MARGIN - 150, leading: 20,
+    });
+    tocNum(pageNo, y, 8);
+    if (lines > 1) y += 20 * (lines - 1);
+  };
+  const sub = (label: string, pageNo: number, y: number): void => {
+    drawText(page, label, {
+      font: fonts.sansRegular, size: 12, color: C.white, x: 168, y,
+      maxWidth: PAGE_W - MARGIN - 168,
+    });
+    tocNum(pageNo, y, 3);
+  };
+  const subsub = (label: string, pageNo: number, y: number): void => {
+    drawText(page, label, {
+      font: fonts.sansLight, size: 10.5, color: C.white, x: 186, y,
+      maxWidth: PAGE_W - MARGIN - 186,
+    });
+    tocNum(pageNo, y, 3);
+  };
+
+  main('Vorwort der wissenschaftlichen Leiterin', 3, 198);
+  main('Management Summary', 4, 249);
+  main(`Die innovativsten Unternehmen des\nMittelstands ${REPORT_YEAR}`, 6, 300, 2);
+  main('TOP 100-Innovationsanalyse©', 7, 376);
+  sub('Methodisches Vorgehen der TOP 100-Innovationsanalyse©', 8, 415);
+  sub('Ihr Ergebnis der Innovationsanalyse', 10, 439);
+  subsub('Innovationsmanagement', 12, 463);
+  subsub('Innovationskennzahlen', 21, 485);
+  subsub('TOP-Innovation', 22, 507);
+  sub('Ihre Entwicklungspotenziale', 23, 529);
+  main('Kontakt', 24, 573);
+
   drawFooter(ctx, 2, 'Überblick', footerRight(name));
 }
 
@@ -377,66 +425,180 @@ function pageSummary(ctx: PageContext, company: ScoredCompany, bench: ClassBench
 }
 
 /** S. 5: Hebel-Seite — Ausblick auf das Folgejahr. */
-function pageLever(ctx: PageContext, company: ScoredCompany, nctx: NarrativeContext): void {
+async function pageLever(
+  ctx: PageContext,
+  company: ScoredCompany,
+  nctx: NarrativeContext,
+  assets: ReportAssets | null,
+): Promise<void> {
   const name = companyName(company);
+  const { page, fonts } = ctx;
+  const doc = page.doc;
+
+  // Kicker + H1 (Vorlage: Gold-Balken gezeichnet, Titel 30pt Serif)
   drawKicker(ctx, 'Management Summary');
-  drawH1(ctx, 'Ihr Entwicklungshebel', 90, 26);
+  drawH1(ctx, `Potenzial von ${name}`, 90, 30);
 
-  drawText(ctx.page, `Potenzial von ${name}`, {
-    font: ctx.fonts.sansSemibold, size: 11, color: C.gold, x: MARGIN, y: 170,
-  });
-
-  // Großzahl: Folgejahr (Jahreszahl, ohne Prozent)
-  drawBigNumber(ctx, REPORT_YEAR + 1, MARGIN, 220, 96, undefined, true);
-  drawText(ctx.page, 'Auf dem Weg zum TOP-Innovator', {
-    font: ctx.fonts.sansSemibold, size: 13, color: C.darkText, x: MARGIN, y: 330,
-  });
-
-  drawText(ctx.page, leverNarrative(nctx, REPORT_YEAR), {
-    font: ctx.fonts.sansRegular, size: 10.5, color: C.darkText, x: MARGIN, y: 360,
+  // Kicker 2 + zweispaltiges Narrative (Vorlage: 12pt Sans, Leading 17, Spaltenbreite 240)
+  drawText(page, 'Ihre Entwicklungspotenziale', {
+    font: fonts.sansBold, size: 9.5, color: C.gold, x: MARGIN, y: 186 - 0.14,
     maxWidth: CONTENT_W,
+  });
+  const narrative = leverNarrative(nctx, REPORT_YEAR);
+  const leftLines = wrapText(narrative, fonts.sansRegular, 12, 240);
+  const half = Math.ceil(leftLines.length / 2);
+  drawText(page, leftLines.slice(0, half).join('\n'), {
+    font: fonts.sansRegular, size: 12, color: C.darkText, x: MARGIN, y: 210,
+    maxWidth: 240, leading: 17,
+  });
+  drawText(page, leftLines.slice(half).join('\n'), {
+    font: fonts.sansRegular, size: 12, color: C.darkText, x: 309.6, y: 210,
+    maxWidth: 240, leading: 17,
+  });
+
+  // Band (Vorlage: Full-Bleed y=556–780, Grafik gebacken)
+  if (assets?.bandLever) {
+    try {
+      const img = await doc.embedPng(assets.bandLever);
+      page.drawImage(img, { x: 0, y: toNative(780), width: PAGE_W, height: 224 });
+    } catch {
+      // Fallback: schlichter dunkelgrüner Band
+      page.drawRectangle({
+        x: 0, y: toNative(780), width: PAGE_W, height: 224, color: C.greenDark,
+      });
+    }
+  } else {
+    page.drawRectangle({
+      x: 0, y: toNative(780), width: PAGE_W, height: 224, color: C.greenDark,
+    });
+  }
+
+  // Band-Texte (Vorlage: H1 30pt Serif weiß, Body 10,5pt SansLight weiß, Jahreszahl 76pt goldLight)
+  drawText(page, 'Auf dem Weg zum TOP-Innovator', {
+    font: fonts.serifRegular, size: 30, color: C.white, x: MARGIN, y: 596,
+    maxWidth: 300,
+  });
+  drawText(page,
+    'Mit den richtigen Impulsen steigern Sie Ihre Innovationsfähigkeit gezielt – und stellen sich im nächsten Jahrgang erneut dem Vergleich mit den Besten.',
+    {
+      font: fonts.sansLight, size: 10.5, color: C.white, x: MARGIN, y: 646,
+      maxWidth: 310, leading: 15.5,
+    });
+  drawText(page, String(REPORT_YEAR + 1), {
+    font: fonts.serifRegular, size: 76, color: C.goldLight, x: 369.6, y: 660,
+    maxWidth: 169, align: 'right',
   });
   drawFooter(ctx, 5, 'Management Summary', footerRight(name));
 }
 
 /** S. 6: TOP 100 in Zahlen (statisch, Jahreszahlen angepasst). */
-function pageTop100Numbers(ctx: PageContext, company: ScoredCompany): void {
+async function pageTop100Numbers(
+  ctx: PageContext,
+  company: ScoredCompany,
+  assets: ReportAssets | null,
+): Promise<void> {
   const name = companyName(company);
+  const { page, fonts } = ctx;
+  const doc = page.doc;
+
   drawKicker(ctx, 'Management Summary');
-  drawH1(ctx, 'TOP 100-Wettbewerb in Zahlen', 90, 26);
+  drawH1(ctx, 'TOP 100-Wettbewerb in Zahlen', 90, 30);
 
-  drawText(ctx.page, 'Auf der Suche nach den TOP-Innovatoren', {
-    font: ctx.fonts.sansSemibold, size: 13, color: C.darkText, x: MARGIN, y: 200,
+  // Vier Boxen (Vorlage): dunkelgrün, beige, Foto (dunkel), dunkelgrün
+  page.drawRectangle({ x: 56.7, y: toNative(380), width: 235.9, height: 194, color: C.greenDark });
+  page.drawRectangle({ x: 56.7, y: toNative(584), width: 235.9, height: 194, color: C.offWhite });
+  page.drawRectangle({ x: 302.6, y: toNative(482), width: 236, height: 296, color: C.darkText });
+  page.drawRectangle({ x: 302.6, y: toNative(780), width: 236, height: 288, color: C.greenDark });
+
+  // Links oben: Text + Jahreszahl
+  drawText(page, 'Auf der Suche nach den TOP-Innovatoren', {
+    font: fonts.sansRegular, size: 12, color: C.white, x: 72.7, y: 202, maxWidth: 200,
   });
-  drawText(ctx.page, `Der TOP 100-Wettbewerb zeichnet seit 1993 Unternehmen aus. Wissenschaftlich geleitet vom Fraunhofer-Institut für Arbeitswirtschaft und Organisation IAO, wurden bereits über 4.000 kleine und mittelständische Unternehmen analysiert.`, {
-    font: ctx.fonts.sansRegular, size: 10.5, color: C.darkText, x: MARGIN, y: 240,
-    maxWidth: CONTENT_W,
+  drawText(page, String(REPORT_YEAR), {
+    font: fonts.serifRegular, size: 76, color: C.goldLight, x: 72.7, y: 282, maxWidth: 200,
   });
 
-  // Zahlen-Blöcke
-  drawBigNumber(ctx, 1993, MARGIN, 400, 40, undefined, true);
-  drawText(ctx.page, 'zeichnet seit', {
-    font: ctx.fonts.sansRegular, size: 9.5, color: C.gray, x: MARGIN, y: 448,
+  // Links unten (beige): Grafik 1993 + Text
+  if (assets?.graphic1993) {
+    try {
+      const img = await doc.embedPng(assets.graphic1993);
+      page.drawImage(img, { x: 72.7, y: toNative(476.1), width: 80, height: 64.1 });
+    } catch { /* Grafik optional */ }
+  }
+  drawText(page, 'zeichnet seit', {
+    font: fonts.sansRegular, size: 12, color: C.darkText, x: 160, y: 416,
   });
-  drawBigNumber(ctx, REPORT_YEAR, 220, 400, 40, undefined, true);
-  drawText(ctx.page, 'TOP-Innovatoren', {
-    font: ctx.fonts.sansRegular, size: 9.5, color: C.gray, x: 220, y: 448,
+  drawText(page, '1993', {
+    font: fonts.serifRegular, size: 30, color: C.gold, x: 160, y: 436,
   });
-  drawBigNumber(ctx, 4000, 400, 400, 40, undefined, true);
-  drawText(ctx.page, 'kleine und mittelständische\nUnternehmen bereits analysiert.', {
-    font: ctx.fonts.sansRegular, size: 9.5, color: C.gray, x: 400, y: 448,
+  drawText(page, 'Unternehmen aus.', {
+    font: fonts.sansRegular, size: 12, color: C.darkText, x: 160, y: 478,
+  });
+
+  // Unter der Beige-Box: Fraunhofer-Verweis + IAO-Logo
+  drawText(page, 'Wissenschaftlich geleitet vom', {
+    font: fonts.sansRegular, size: 12, color: C.darkText, x: 72.7, y: 610,
+  });
+  if (assets?.iaoLogo) {
+    try {
+      const img = await doc.embedPng(assets.iaoLogo);
+      page.drawImage(img, { x: 72.7, y: toNative(709.1), width: 170, height: 45.1 });
+    } catch { /* Logo optional */ }
+  }
+
+  // Rechts oben: Foto + Kicker
+  if (assets?.top100Photo) {
+    try {
+      const img = await doc.embedPng(assets.top100Photo);
+      page.drawImage(img, { x: 302.6, y: toNative(482), width: 236, height: 296 });
+    } catch { /* Foto optional */ }
+  }
+  drawText(page, `TOP-Innovatoren ${REPORT_YEAR - 1}`, {
+    font: fonts.sansBold, size: 9.5, color: C.gold, x: 318.6, y: 200 - 0.14, maxWidth: 200,
+  });
+
+  // Rechts unten: 4.000+ Zahl
+  drawText(page, '4.000+', {
+    font: fonts.serifRegular, size: 64, color: C.gold, x: 318.6, y: 620, maxWidth: 200,
+  });
+  drawText(page, 'kleine und mittelständische Unternehmen', {
+    font: fonts.sansRegular, size: 12, color: C.white, x: 318.6, y: 704, maxWidth: 200,
+  });
+  drawText(page, 'bereits analysiert.', {
+    font: fonts.sansRegular, size: 12, color: C.white, x: 318.6, y: 721, maxWidth: 200,
   });
 
   drawFooter(ctx, 6, 'Management Summary', footerRight(name));
 }
 
 /** S. 7: Methodik-Hero (dunkel, statisch). */
-function pageMethodHero(ctx: PageContext, company: ScoredCompany): void {
+async function pageMethodHero(
+  ctx: PageContext,
+  company: ScoredCompany,
+  assets: ReportAssets | null,
+): Promise<void> {
   const name = companyName(company);
-  drawKicker(ctx, 'Methodik der Innovationsanalyse');
-  drawH1(ctx, 'TOP 100-Innovationsanalyse©', 90, 34);
-  drawText(ctx.page, 'Die wissenschaftliche Grundlage Ihrer Innovationsbilanz', {
-    font: ctx.fonts.sansRegular, size: 11, color: C.gray, x: MARGIN, y: 200,
+  const { page, fonts } = ctx;
+  const doc = page.doc;
+
+  // Hintergrund ganzseitig (Vorlage S. 7: grüner Divider, Grafik gebacken).
+  if (assets?.bgDivider) {
+    try {
+      const img = await doc.embedPng(assets.bgDivider);
+      page.drawImage(img, { x: 0, y: toNative(PAGE_H), width: PAGE_W, height: PAGE_H });
+    } catch {
+      // Fallback: dunkler Grund (newPage zeichnet bereits schwarz).
+    }
+  }
+
+  // Textblock unten (Vorlage): Kicker y=514, Titel 44pt zweizeilig y=532/582.
+  drawText(page, 'Methodik der Innovationsanalyse', {
+    font: fonts.sansBold, size: 9.5, color: C.gold, x: MARGIN, y: 514 - 0.14,
+    maxWidth: CONTENT_W,
+  });
+  drawText(page, 'TOP 100-\nInnovationsanalyse©', {
+    font: fonts.serifRegular, size: 44, color: C.white, x: MARGIN, y: 532,
+    maxWidth: CONTENT_W, leading: 50,
   });
   drawFooter(ctx, 7, 'Methodik der Innovationsanalyse', footerRight(name));
 }
@@ -444,132 +606,256 @@ function pageMethodHero(ctx: PageContext, company: ScoredCompany): void {
 /** S. 8: Methodik — Der Innovationsindex und die drei Module (statisch). */
 function pageMethod(ctx: PageContext, company: ScoredCompany): void {
   const name = companyName(company);
-  drawKicker(ctx, 'Methodik der Innovationsanalyse');
-  drawH1(ctx, 'Der Innovationsindex', 90, 26);
-  drawText(ctx.page, 'Die drei Module des Innovationsindex', {
-    font: ctx.fonts.sansSemibold, size: 12, color: C.gold, x: MARGIN, y: 140,
-  });
+  const { page, fonts } = ctx;
 
-  const intro =
+  drawKicker(ctx, 'Methodik der Innovationsanalyse');
+  drawH1(ctx, 'Der Innovationsindex', 90, 30);
+
+  // Absatz 1 (Vorlage: 10,5pt SansLight, Leading 15,5, y=186–365,5)
+  const para1 =
     'Im Rahmen des TOP 100-Wettbewerbs wird die Innovationsfähigkeit der teilnehmenden Unternehmen umfassend untersucht. Wer TOP 100-Innovator werden möchte, durchläuft ein wissenschaftlich fundiertes Auswahlverfahren, in dem die Innovationsfähigkeit ganzheitlich betrachtet und überprüft wird.\n' +
     'Das aktuelle Bewertungsverfahren der TOP 100-Innovationsanalyse© wurde vom Team des Fraunhofer IAO unter der Leitung von Prof. Dr. habil. Katharina Hölzle erarbeitet. Auf Basis des aktuellen Stands der internationalen Innovationsforschung, fortlaufender Untersuchungen und der Erfahrung vieler Jahre mit Innovationsfähigkeitsbewertung wird die Innovationsanalyse stetig weiterentwickelt.\n' +
-    'Im Fokus der Analyse stehen drei Bereiche: Ihr Innovationsmanagement, Ihre Innovationskennzahlen und Ihre TOP-Innovation der letzten Jahre. Dieser Dreiklang liefert einen ganzheitlichen und umfassenden Überblick über das Innovationspotenzial Ihres Unternehmens. In die Analyse fließen insgesamt über 80 verschiedene Kennzahlen und Indikatoren ein.\n' +
-    'Der Innovationserfolg des Unternehmens wird ganzheitlich in einem Innovationsindex für Innovationsfähigkeit dargestellt. Der Innovationsindex setzt sich aus drei unterschiedlich gewichteten Modulen zusammen.';
-  const introEnd = drawText(ctx.page, intro, {
-    font: ctx.fonts.sansRegular, size: 10, color: C.darkText, x: MARGIN, y: 180,
-    maxWidth: CONTENT_W,
+    'Im Fokus der Analyse stehen drei Bereiche: Ihr Innovationsmanagement, Ihre Innovationskennzahlen und Ihre TOP-Innovation der letzten Jahre. Dieser Dreiklang liefert einen ganzheitlichen und umfassenden Überblick über das Innovationspotenzial Ihres Unternehmens. In die Analyse fließen insgesamt über 80 verschiedene Kennzahlen und Indikatoren ein.';
+  drawText(page, para1, {
+    font: fonts.sansLight, size: 10.5, color: C.darkText, x: MARGIN, y: 186,
+    maxWidth: CONTENT_W, leading: 15.5,
   });
 
-  // Drei Modul-Boxen
-  const modules: [string, string][] = [
-    ['Innovationsmanagement',
-      'Das Modul »Innovationsmanagement« erfasst Erfolgsfaktoren für ein exzellentes, ganzheitliches Innovationsmanagement. Das Modul umfasst acht Gestaltungsfelder von der Innovationsstrategie und Innovationsplanung über die Innovationsorganisation bis zur Innovationskultur Ihres Unternehmens.'],
-    ['Innovationskennzahlen',
-      'Das Modul »Innovationskennzahlen« umfasst ein differenziertes Kennzahlenset zu Wirkung und Erfolg Ihrer Innovationen und Ihrem Unternehmen. Für verschiedene Innovationsarten – wie Produkt-, Dienstleistungs-, Prozess- und Geschäftsmodellinnovationen – werden wirtschaftliche Kennzahlen erfasst.'],
-    ['TOP-Innovation',
-      'Das Modul »TOP-Innovation« betrachtet die wichtigste Innovation Ihres Unternehmens aus den Jahren 2023 bis 2025. In die Analyse und Bewertung fließt ihre Wirksamkeit im Vergleich zu Innovationen anderer TOP 100-Teilnehmer ein.'],
-  ];
-  let y = introEnd + 30;
-  for (const [title, text] of modules) {
-    drawText(ctx.page, title, {
-      font: ctx.fonts.sansSemibold, size: 10.5, color: C.darkText, x: MARGIN, y,
+  // Kicker 2 + Absatz 2
+  drawText(page, 'Die drei Module des Innovationsindex', {
+    font: fonts.sansBold, size: 9.5, color: C.gold, x: MARGIN, y: 374 - 0.14,
+    maxWidth: CONTENT_W,
+  });
+  drawText(page,
+    'Der Innovationserfolg des Unternehmens wird ganzheitlich in einem Innovationsindex für Innovationsfähigkeit dargestellt. Der Innovationsindex setzt sich aus drei unterschiedlich gewichteten Modulen zusammen.',
+    {
+      font: fonts.sansLight, size: 10.5, color: C.darkText, x: MARGIN, y: 392,
+      maxWidth: CONTENT_W, leading: 15.5,
     });
-    const end = drawText(ctx.page, text, {
-      font: ctx.fonts.sansRegular, size: 9.5, color: C.darkText, x: MARGIN, y: y + 16,
-      maxWidth: CONTENT_W,
-    });
-    y = end + 24;
-  }
+
+  // Graues Label + Gold-Quadrat (Vorlage: [293.6,448,301.6,456])
+  drawText(page, 'Ihr Innovationsindex im TOP 100-Wettbewerb', {
+    font: fonts.sansSemibold, size: 10, color: C.gray, x: 200.5, y: 430,
+    maxWidth: 300,
+  });
+  page.drawRectangle({ x: 293.6, y: toNative(456), width: 8, height: 8, color: C.gold });
+
+  // Modul-Balken (Vorlage: y=526–586, Breiten 286,1 / 131,9 / 57,8, 3pt-Lücken)
+  page.drawRectangle({ x: 56.7, y: toNative(586), width: 286.1, height: 60, color: C.greenDark });
+  page.drawRectangle({ x: 345.8, y: toNative(586), width: 131.9, height: 60, color: C.green });
+  page.drawRectangle({ x: 480.8, y: toNative(586), width: 57.8, height: 60, color: C.gold });
+
+  // Gold-Quadrate 5×5 über den Balken (Vorlage: y=520–525)
+  page.drawRectangle({ x: 197.3, y: toNative(525), width: 5, height: 5, color: C.gold });
+  page.drawRectangle({ x: 409.3, y: toNative(525), width: 5, height: 5, color: C.gold });
+  page.drawRectangle({ x: 507.2, y: toNative(525), width: 5, height: 5, color: C.gold });
+
+  // Weiße Labels in den Balken (Vorlage: y=569,9)
+  drawText(page, 'Innovationsmanagement', {
+    font: fonts.sansSemibold, size: 10, color: C.white, x: 64.7, y: 569.9, maxWidth: 270,
+  });
+  drawText(page, 'Innovationskennzahlen', {
+    font: fonts.sansSemibold, size: 10, color: C.white, x: 353.8, y: 569.9, maxWidth: 120,
+  });
+  drawText(page, 'TOP-\nInnovation', {
+    font: fonts.sansSemibold, size: 10, color: C.white, x: 485.8, y: 559.9, maxWidth: 50,
+    leading: 10,
+  });
+
+  // Unterstriche (Vorlage: y=596–599)
+  page.drawRectangle({ x: 56.7, y: toNative(599), width: 147.3, height: 3, color: C.greenDark });
+  page.drawRectangle({ x: 224, y: toNative(599), width: 147.3, height: 3, color: C.green });
+  page.drawRectangle({ x: 391.3, y: toNative(599), width: 147.3, height: 3, color: C.gold });
+
+  // Drei Beschreibungsspalten (Vorlage: 10,5pt SansLight, Leading 15,5, ab y=606)
+  const col1 =
+    'Das Modul »Innovationsmanagement« erfasst Erfolgsfaktoren für ein exzellentes, ganzheitliches Innovationsmanagement. Das Modul umfasst acht Gestaltungsfelder von der Innovationsstrategie und Innovationsplanung über die Innovationsorganisation bis zur Innovationskultur Ihres Unternehmens.';
+  const col2 =
+    'Das Modul »Innovationskennzahlen« umfasst ein differenziertes Kennzahlenset zu Wirkung und Erfolg Ihrer Innovationen und Ihrem Unternehmen. Für verschiedene Innovationsarten – wie Produkt-, Dienstleistungs-, Prozess- und Geschäftsmodellinnovationen – werden wirtschaftliche Kennzahlen erfasst.';
+  const col3 =
+    'Das Modul »TOP-Innovation« betrachtet die wichtigste Innovation Ihres Unternehmens aus den Jahren 2023 bis 2025. In die Analyse und Bewertung fließt ihre Wirksamkeit im Vergleich zu Innovationen anderer TOP 100-Teilnehmer ein.';
+  drawText(page, col1, {
+    font: fonts.sansLight, size: 10.5, color: C.darkText, x: 56.7, y: 606,
+    maxWidth: 160, leading: 15.5,
+  });
+  drawText(page, col2, {
+    font: fonts.sansLight, size: 10.5, color: C.darkText, x: 224, y: 606,
+    maxWidth: 160, leading: 15.5,
+  });
+  drawText(page, col3, {
+    font: fonts.sansLight, size: 10.5, color: C.darkText, x: 391.3, y: 606,
+    maxWidth: 147.3, leading: 15.5,
+  });
+
   drawFooter(ctx, 8, 'Methodik der Innovationsanalyse', footerRight(name));
 }
 
 /** S. 9: Erläuterungen und Interpretationshilfe (statisch). */
 function pageLegendNotes(ctx: PageContext, company: ScoredCompany): void {
   const name = companyName(company);
+  const { page, fonts } = ctx;
+
   drawKicker(ctx, 'Methodik der Innovationsanalyse');
-  drawH1(ctx, 'Erläuterungen und Interpretationshilfe', 90, 24);
+  drawH1(ctx, 'Erläuterungen und\nInterpretationshilfe', 90, 30);
 
-  // Größenklassen
-  const classes: [string, string][] = [
-    ['A', 'Größenklasse A · bis inkl. 50 Beschäftigte'],
-    ['B', 'Größenklasse B · 51 bis 200 Beschäftigte'],
-    ['C', 'Größenklasse C · ab 201 Beschäftigte'],
+  // Drei Beige-Boxen mit Größenklassen (Vorlage: [56.7/222/387.3, 186, 151,3×64])
+  const classes: [number, string, string, string][] = [
+    [56.7, 'A', 'Größenklasse A · bis inkl. 50', 'Beschäftigte'],
+    [222, 'B', 'Größenklasse B · 51 bis 200', 'Beschäftigte'],
+    [387.3, 'C', 'Größenklasse C · ab 201', 'Beschäftigte'],
   ];
-  let y = 180;
-  for (const [k, label] of classes) {
-    ctx.page.drawRectangle({
-      x: MARGIN, y: y - 4, width: 22, height: 22, color: C.gold,
+  for (const [x, k, l1, l2] of classes) {
+    page.drawRectangle({ x, y: toNative(250), width: 151.3, height: 64, color: C.offWhite });
+    drawText(page, k, {
+      font: fonts.serifRegular, size: 28, color: C.gold, x: x + 14, y: 196, maxWidth: 30,
     });
-    drawText(ctx.page, k, {
-      font: ctx.fonts.sansBold, size: 12, color: C.white, x: MARGIN, y: y + 3,
-      maxWidth: 22, align: 'center',
+    drawText(page, l1, {
+      font: fonts.sansSemibold, size: 10, color: C.gray, x: x + 14, y: 225.2, maxWidth: 140,
     });
-    drawText(ctx.page, label, {
-      font: ctx.fonts.sansRegular, size: 10.5, color: C.darkText, x: MARGIN + 32, y,
+    drawText(page, l2, {
+      font: fonts.sansSemibold, size: 10, color: C.gray, x: x + 14, y: 235.2, maxWidth: 140,
     });
-    y += 34;
   }
 
-  // Skala
-  const scaleHeadingY = y + 10;
-  drawText(ctx.page, 'Skala der Innovation Power Bars', {
-    font: ctx.fonts.sansSemibold, size: 11, color: C.darkText, x: MARGIN, y: scaleHeadingY,
-  });
-  const scale = ['> 90 %', '> 80 %', '< 80 %', '< 60 %', '< 40 %', '< 20 %'];
-  let sx = MARGIN;
-  for (const s of scale) {
-    drawText(ctx.page, s, {
-      font: ctx.fonts.sansRegular, size: 9.5, color: C.gray, x: sx, y: scaleHeadingY + 20,
-    });
-    sx += 80;
-  }
-
-  // Textblöcke
+  // Linke Spalte: Fließtext (Vorlage: 10,5pt SansLight, Leading 15,5, ab y=280, Breite ~226)
   const body =
     'Jedes TOP 100-Unternehmen hat die TOP 100-Innovationsanalyse© mit Auszeichnung bestanden. Die Ermittlung der TOP 100 des deutschen Mittelstands erfolgt in drei Größenklassen: A (bis inkl. 50 Beschäftigte), B (51 bis 200 Beschäftigte), C (ab 201 Beschäftigte). Der TOP 100-Fragebogen erlaubt eine detaillierte Analyse der Innovationsfähigkeit und einen umfassenden Vergleich innerhalb der Größenklassen.\n' +
     'Zur Ermittlung der TOP 100 wird aus allen Indikatoren und Kennzahlen ein Innovationsindex gebildet. Die maximal hundert Unternehmen pro Größenklasse, die unter allen Bewerbern den höchsten Innovationsindex erreichen, werden in den Kreis der besonders innovativen TOP 100-Unternehmen aufgenommen und dürfen das Prädikat TOP 100 führen.\n' +
     'Die Innovationsbilanz liefert eine individuelle Stärken- und Schwächenanalyse sowie einen Vergleich zu den TOP 100- und den TOP 10-Unternehmen desselben Jahrgangs.\n' +
     'Alleine die Beantwortung des TOP 100-Fragebogens und damit die differenzierte Auseinandersetzung mit dem eigenen Innovationsmanagement liefert bereits wichtige Impulse zur Steigerung der eigenen Innovationsfähigkeit.';
-  const bodyEnd = drawText(ctx.page, body, {
-    font: ctx.fonts.sansRegular, size: 10, color: C.darkText, x: MARGIN, y: scaleHeadingY + 44,
-    maxWidth: CONTENT_W,
+  drawText(page, body, {
+    font: fonts.sansLight, size: 10.5, color: C.darkText, x: MARGIN, y: 280,
+    maxWidth: 226, leading: 15.5,
   });
 
-  // Innovation Power Bar-Box
-  const pbHeadingY = bodyEnd + 20;
-  drawText(ctx.page, 'Innovation Power Bar', {
-    font: ctx.fonts.sansSemibold, size: 11, color: C.darkText, x: MARGIN, y: pbHeadingY,
+  // Rechte Spalte: Innovation Power Bar (Vorlage: x=316)
+  drawText(page, 'Innovation Power Bar', {
+    font: fonts.sansSemibold, size: 10.5, color: C.darkText, x: 316, y: 280,
   });
-  drawText(ctx.page,
+  drawText(page,
     'Der Innovationsindex Ihrer Innovationsfähigkeit, wie auch die Werte der drei Module, werden in sogenannten Innovation Power Bars dargestellt. Diese zeigen, zu wie viel Prozent Ihr Akku für Innovationsfähigkeit gefüllt ist. Anhand der Innovation Power Bars ist außerdem ein Vergleich mit den anderen TOP 100-Innovatoren sowie ein Vergleich mit den TOP 10-Unternehmen möglich.',
     {
-      font: ctx.fonts.sansRegular, size: 10, color: C.darkText, x: MARGIN, y: pbHeadingY + 18,
-      maxWidth: CONTENT_W,
+      font: fonts.sansLight, size: 10.5, color: C.darkText, x: 316, y: 297.5,
+      maxWidth: 222, leading: 15.5,
     });
+
+  // Farbskala (Vorlage: 6 Balken x=320, Breite 34, y=478–778)
+  const scale: [string, number, number][] = [
+    ['#00463F', 478, 507.2], ['#00796F', 508.8, 537.2], ['#00A79D', 538.8, 597.2],
+    ['#AE9370', 598.8, 657.2], ['#D4C3A6', 658.8, 717.2], ['#BDB8B0', 718.8, 778],
+  ];
+  const scaleLabels = ['> 90 %', '> 80 %', '< 80 %', '< 60 %', '< 40 %', '< 20 %'];
+  const labelYs = [488, 518, 563, 623, 683, 743];
+  scale.forEach(([hex, y0, y1], i) => {
+    const r = parseInt(hex.slice(1, 3), 16) / 255;
+    const g = parseInt(hex.slice(3, 5), 16) / 255;
+    const b = parseInt(hex.slice(5, 7), 16) / 255;
+    page.drawRectangle({
+      x: 320, y: toNative(y1), width: 34, height: y1 - y0,
+      color: rgb(r, g, b),
+    });
+    drawText(page, scaleLabels[i], {
+      font: fonts.sansSemibold, size: 10, color: C.gray, x: 364, y: labelYs[i], maxWidth: 60,
+    });
+  });
+
+  // Beispiel-Bar (Vorlage: Track [456,478,488,778] Beige, Füllung [456,562,488,778] Teal = 72 %)
+  drawText(page, 'Beispiel', {
+    font: fonts.sansSemibold, size: 10, color: C.gray, x: 440, y: 458, maxWidth: 60,
+  });
+  page.drawRectangle({ x: 456, y: toNative(778), width: 32, height: 300, color: C.offWhite });
+  page.drawRectangle({ x: 456, y: toNative(778), width: 32, height: 216, color: C.teal });
+  // Marker: TOP 10 (93 %) dunkel, TOP 100 (81 %) grün
+  page.drawRectangle({ x: 508, y: toNative(500.5), width: 3, height: 3, color: C.darkText });
+  page.drawRectangle({ x: 508, y: toNative(536.5), width: 3, height: 3, color: C.green });
+  drawText(page, 'TOP 10', {
+    font: fonts.sansSemibold, size: 10, color: C.gray, x: 500, y: 486, maxWidth: 40,
+  });
+  drawText(page, 'TOP 100', {
+    font: fonts.sansSemibold, size: 10, color: C.gray, x: 500, y: 522, maxWidth: 40,
+  });
+
   drawFooter(ctx, 9, 'Methodik der Innovationsanalyse', footerRight(name));
 }
 
 /** S. 10: Innovationsindex-Hero (dunkel) — Thermometer + Großzahl + Narrative. */
-function pageIndexHero(ctx: PageContext, company: ScoredCompany, bench: ClassBenchmark | null, nctx: NarrativeContext): void {
+async function pageIndexHero(
+  ctx: PageContext,
+  company: ScoredCompany,
+  bench: ClassBenchmark | null,
+  nctx: NarrativeContext,
+  assets: ReportAssets | null,
+): Promise<void> {
   const name = companyName(company);
-  drawKicker(ctx, 'Ihr Ergebnis der Innovationsanalyse');
-  drawH1(ctx, 'Ihr Innovations-\nindex', 90, 44);
+  const { page, fonts } = ctx;
 
-  // Dunkles Thermometer rechts (Vorlage S. 10: [402,140,62,600], Labels x=486)
-  drawVerticalIndexBar(ctx, {
-    x: 402, y: 140, width: 62, height: 600, dark: true,
-    value: totalScore(company),
-    top100: bench?.top100Mean ?? null, top10: bench?.top10Mean ?? null,
-    labelX: 486,
+  // Hintergrund (Logos/Boxen/Gold-Divider gebacken, Bar-Region frei)
+  let bgDrawn = false;
+  if (assets?.bgIndex) {
+    try {
+      const png = await ctx.doc.embedPng(assets.bgIndex);
+      page.drawImage(png, { x: 0, y: 0, width: PAGE_W, height: PAGE_H });
+      bgDrawn = true;
+    } catch { /* Fallback: dunkelgrüner Hintergrund */ }
+  }
+  if (!bgDrawn) {
+    page.drawRectangle({ x: 0, y: 0, width: PAGE_W, height: PAGE_H, color: C.greenDark });
+  }
+
+  // Kicker-Text direkt (Gold-Balken ist im Hintergrund gebacken)
+  drawText(page, 'Ihr Ergebnis der Innovationsanalyse', {
+    font: fonts.sansBold, size: 9.5, color: C.gold, x: MARGIN, y: 74 - 0.14,
+    maxWidth: CONTENT_W,
+  });
+  // Titel zweizeilig 44pt (Vorlage: y=92/142)
+  drawText(page, 'Ihr Innovations-\nindex', {
+    font: fonts.serifRegular, size: 44, color: C.white, x: MARGIN, y: 92,
+    maxWidth: CONTENT_W, leading: 50,
   });
 
-  drawBigNumber(ctx, totalScore(company), MARGIN, 226, 76);
-  drawText(ctx.page, 'Innovationsindex Ihres Unternehmens', {
-    font: ctx.fonts.sansSemibold, size: 10, color: C.white, x: MARGIN, y: 344,
+  // Eigene vertikale Bar n. Vorlage: Track [406,144,460,736] weiß@20 %, Füllung Gold von unten
+  const barX = 406, barTop = 144, barW = 54, barBottom = 736;
+  const barH = barBottom - barTop;
+  page.drawRectangle({
+    x: barX, y: toNative(barBottom), width: barW, height: barH,
+    color: rgb(63 / 255, 156 / 255, 147 / 255),
+  });
+  const score = totalScore(company) ?? 0;
+  const fillH = (Math.min(100, Math.max(0, score)) / 100) * barH;
+  page.drawRectangle({
+    x: barX, y: toNative(barBottom), width: barW, height: fillH, color: C.gold,
   });
 
-  drawText(ctx.page, indexNarrative(nctx), {
-    font: ctx.fonts.sansLight, size: 10.5, color: C.white, x: MARGIN, y: 712.4,
+  // Marker + Labels (Vorlage: Quadrate [480,183.9]/[480,255], Labels x=486)
+  const markerY = (pct: number) => barBottom - (Math.min(100, Math.max(0, pct)) / 100) * barH;
+  const t10 = bench?.top10Mean ?? null;
+  if (t10 !== null) {
+    const my = markerY(t10);
+    page.drawRectangle({ x: 480, y: toNative(my + 3), width: 3, height: 3, color: C.white });
+    drawText(page, `TOP 10 · ${Math.round(t10)} %`, {
+      font: fonts.sansSemibold, size: 10, color: C.white, x: 486, y: my - 3.1, maxWidth: 100,
+    });
+  }
+  const t100 = bench?.top100Mean ?? null;
+  if (t100 !== null) {
+    const my = markerY(t100);
+    page.drawRectangle({ x: 480, y: toNative(my + 3), width: 3, height: 3, color: C.goldLight });
+    drawText(page, `TOP 100 · ${Math.round(t100)} %`, {
+      font: fonts.sansSemibold, size: 10, color: C.white, x: 486, y: my - 3.1, maxWidth: 100,
+    });
+  }
+  // Großzahl + Label (Vorlage: 76pt GoldHell y=250, Label y=318.5)
+  drawText(page, `${Math.round(score)} %`, {
+    font: fonts.serifRegular, size: 76, color: C.goldLight, x: MARGIN, y: 250,
+    maxWidth: 330,
+  });
+  drawText(page, 'Innovationsindex Ihres Unternehmens', {
+    font: fonts.sansSemibold, size: 10, color: C.white, x: MARGIN, y: 318.5, maxWidth: 330,
+  });
+
+  // Body unten (Vorlage: 10,5pt SansLight weiß, y=712.4, Leading 15,5)
+  drawText(page, indexNarrative(nctx), {
+    font: fonts.sansLight, size: 10.5, color: C.white, x: MARGIN, y: 712.4,
     maxWidth: 341, leading: 15.5,
   });
   drawFooter(ctx, 10, 'Ihr Ergebnis der Innovationsanalyse', footerRight(name));
@@ -891,63 +1177,118 @@ function pageContact(ctx: PageContext, company: ScoredCompany, createdAt: Date):
   drawH1(ctx, 'Kontakt', 90);
 
   drawText(ctx.page, `Diese Analyse wurde erstellt am: ${fmtDate(createdAt)}`, {
-    font: ctx.fonts.sansRegular, size: 10, color: C.gray, x: MARGIN, y: 160,
+    font: ctx.fonts.sansLight, size: 10.5, color: C.darkText, x: MARGIN, y: 186,
+    maxWidth: CONTENT_W,
   });
 
-  // Zwei Spalten — cursor-chained, damit mehrzeilige Blöcke nie kollidieren
-  const colTop = 210;
-  let y = drawText(ctx.page, 'Fraunhofer-Institut für Arbeitswirtschaft und Organisation IAO', {
-    font: ctx.fonts.sansSemibold, size: 10.5, color: C.darkText, x: MARGIN, y: colTop,
-    maxWidth: 220,
+  // Unterstriche (Vorlage: grün links, gold rechts, y=236–239)
+  ctx.page.drawRectangle({ x: 56.7, y: toNative(239), width: 228.9, height: 3, color: C.green });
+  ctx.page.drawRectangle({ x: 309.6, y: toNative(239), width: 229, height: 3, color: C.gold });
+
+  // Linke Spalte (Fraunhofer IAO) — maxWidth 250: SourceSans3 breiter als
+  // Vorlagen-MacklinSans, sonst brechen „und"/„Spitzley,"/Mail-Adresse um
+  // (rechte Spalte beginnt erst bei x=309,6)
+  drawText(ctx.page, 'Fraunhofer-Institut für Arbeitswirtschaft und\nOrganisation IAO', {
+    font: ctx.fonts.sansBold, size: 11.5, color: C.darkText, x: MARGIN, y: 250,
+    maxWidth: 250,
   });
-  y = drawText(ctx.page, 'Nobelstraße 12 · 70569 Stuttgart\nwww.iao.fraunhofer.de', {
-    font: ctx.fonts.sansRegular, size: 10, color: C.darkText, x: MARGIN, y: y + 6,
-    maxWidth: 220,
+  drawText(ctx.page, 'Nobelstraße 12 · 70569 Stuttgart', {
+    font: ctx.fonts.sansLight, size: 10.5, color: C.darkText, x: MARGIN, y: 283.7,
+    maxWidth: 250,
   });
-  y = drawText(ctx.page, 'Wissenschaftliche Leitung\nProf. Dr. habil. Katharina Hölzle', {
-    font: ctx.fonts.sansRegular, size: 10, color: C.darkText, x: MARGIN, y: y + 14,
-    maxWidth: 220,
+  drawText(ctx.page, 'www.iao.fraunhofer.de', {
+    font: ctx.fonts.sansLight, size: 10.5, color: C.darkText, x: MARGIN, y: 306.2,
+    maxWidth: 250,
   });
-  drawText(ctx.page, 'Wissenschaftliches Team\nDr. Christine Haller, Dr. Clemens Striebing, Anne Spitzley, Jannick Schneider, Maike Arnold', {
-    font: ctx.fonts.sansRegular, size: 10, color: C.darkText, x: MARGIN, y: y + 14,
-    maxWidth: 220,
+  drawText(ctx.page, 'Wissenschaftliche Leitung', {
+    font: ctx.fonts.sansSemibold, size: 10.5, color: C.darkText, x: MARGIN, y: 334.7,
+    maxWidth: 250,
+  });
+  drawText(ctx.page, 'Prof. Dr. habil. Katharina Hölzle', {
+    font: ctx.fonts.sansLight, size: 10.5, color: C.darkText, x: MARGIN, y: 352.2,
+    maxWidth: 250,
+  });
+  drawText(ctx.page, 'Wissenschaftliches Team', {
+    font: ctx.fonts.sansSemibold, size: 10.5, color: C.darkText, x: MARGIN, y: 380.7,
+    maxWidth: 250,
+  });
+  drawText(ctx.page, 'Dr. Christine Haller, Dr. Clemens Striebing, Anne Spitzley,\nJannick Schneider, Maike Arnold', {
+    font: ctx.fonts.sansLight, size: 10.5, color: C.darkText, x: MARGIN, y: 398.2,
+    maxWidth: 250,
+  });
+  drawText(ctx.page, 'Kontakt', {
+    font: ctx.fonts.sansSemibold, size: 10.5, color: C.darkText, x: MARGIN, y: 442.2,
+    maxWidth: 250,
+  });
+  drawText(ctx.page, 'Dr. Christine Haller · christine.haller@iao.fraunhofer.de', {
+    font: ctx.fonts.sansLight, size: 10.5, color: C.darkText, x: MARGIN, y: 459.7,
+    maxWidth: 250,
+  });
+  drawText(ctx.page, 'Dr. Clemens Striebing ·\nclemens.striebing@iao.fraunhofer.de', {
+    font: ctx.fonts.sansLight, size: 10.5, color: C.darkText, x: MARGIN, y: 482.2,
+    maxWidth: 250,
   });
 
-  y = drawText(ctx.page, 'Kontakt\nDr. Christine Haller · christine.haller@iao.fraunhofer.de\nDr. Clemens Striebing · clemens.striebing@iao.fraunhofer.de', {
-    font: ctx.fonts.sansRegular, size: 10, color: C.darkText, x: 300, y: colTop,
-    maxWidth: 238,
+  // Rechte Spalte (compamedia)
+  drawText(ctx.page, 'TOP 100 wird organisiert von', {
+    font: ctx.fonts.sansBold, size: 11.5, color: C.darkText, x: 309.6, y: 250,
+    maxWidth: 229,
   });
-  drawText(ctx.page, 'TOP 100 wird organisiert von\ncompamedia GmbH\nNußdorfer Straße 4 · 88662 Überlingen\nTelefon 07551 94986-30\ninfo@top100.de · www.top100.de', {
-    font: ctx.fonts.sansRegular, size: 10, color: C.darkText, x: 300, y: y + 14,
-    maxWidth: 238,
+  drawText(ctx.page, 'compamedia GmbH', {
+    font: ctx.fonts.sansLight, size: 10.5, color: C.darkText, x: 309.6, y: 271.2,
+    maxWidth: 229,
+  });
+  drawText(ctx.page, 'Nußdorfer Straße 4 · 88662 Überlingen', {
+    font: ctx.fonts.sansLight, size: 10.5, color: C.darkText, x: 309.6, y: 293.7,
+    maxWidth: 229,
+  });
+  drawText(ctx.page, 'Telefon 07551 94986-30', {
+    font: ctx.fonts.sansLight, size: 10.5, color: C.darkText, x: 309.6, y: 316.2,
+    maxWidth: 229,
+  });
+  drawText(ctx.page, 'info@top100.de · www.top100.de', {
+    font: ctx.fonts.sansLight, size: 10.5, color: C.darkText, x: 309.6, y: 338.7,
+    maxWidth: 229,
   });
 
-  // Disclaimer
+  // Beige-Disclaimer-Box (Vorlage: [56.7,580,538.6,785])
+  ctx.page.drawRectangle({ x: 56.7, y: toNative(785), width: 481.9, height: 205, color: C.offWhite });
   drawText(ctx.page,
-    `Die Analyse basiert ausschließlich auf den von ${name} gemachten Angaben. Übertragungsfehler sind unwahrscheinlich, aber nicht auszuschließen. Weder die Autorinnen und Autoren noch compamedia haften für die Richtigkeit der Angaben oder Folgen von Aktivitäten, die aus der Analyse oder den Empfehlungen abgeleitet werden. Eine solche Studie dient grundsätzlich als Einstieg in die Steigerung der eigenen Innovationsfähigkeit.`,
+    `Die Analyse basiert ausschließlich auf den von ${name} gemachten Angaben. Übertragungsfeh-\nler sind unwahrscheinlich, aber nicht auszuschließen. Weder die Autorinnen und Autoren noch compa-\nmedia haften für die Richtigkeit der Angaben oder Folgen von Aktivitäten, die aus der Analyse oder den\nEmpfehlungen abgeleitet werden. Eine solche Studie dient grundsätzlich als Einstieg in die Steigerung der\neigenen Innovationsfähigkeit.`,
     {
-      font: ctx.fonts.sansRegular, size: 8.5, color: C.gray, x: MARGIN, y: 750,
-      maxWidth: CONTENT_W,
+      font: ctx.fonts.sansLight, size: 10.5, color: C.darkText, x: 74.7, y: 596,
+      maxWidth: CONTENT_W - 18,
     });
   drawFooter(ctx, 24, REPORT_TITLE, footerRight(name));
 }
 
 /** S. 25: Rückseite (dunkel, statisch). */
-function pageBack(ctx: PageContext, company: ScoredCompany): void {
-  const name = companyName(company);
-  drawText(ctx.page, 'Organisiert von compamedia GmbH · Nußdorfer Straße 4 · 88662 Überlingen', {
-    font: ctx.fonts.sansRegular, size: 9, color: C.goldLight, x: MARGIN, y: 460,
+/** S. 25: Rückseite (Vorlage S. 18: grüne Box + Logos gebacken, nur Text). */
+async function pageBack(ctx: PageContext, assets: ReportAssets | null): Promise<void> {
+  const { page, fonts } = ctx;
+  let bgDrawn = false;
+  if (assets?.bgBack) {
+    try {
+      const png = await ctx.doc.embedPng(assets.bgBack);
+      page.drawImage(png, { x: 0, y: 0, width: PAGE_W, height: PAGE_H });
+      bgDrawn = true;
+    } catch { /* Fallback unten */ }
+  }
+  if (!bgDrawn) {
+    page.drawRectangle({ x: 0, y: 0, width: PAGE_W, height: PAGE_H, color: C.greenDark });
+  }
+  drawText(page, 'Organisiert von compamedia GmbH · Nußdorfer Straße 4 · 88662 Überlingen', {
+    font: fonts.sansRegular, size: 7, color: C.white, x: MARGIN, y: 684,
     maxWidth: CONTENT_W, align: 'center',
   });
-  drawText(ctx.page, 'Telefon 07551 94986-30 · info@top100.de · www.top100.de', {
-    font: ctx.fonts.sansRegular, size: 9, color: C.goldLight, x: MARGIN, y: 444,
+  drawText(page, 'Telefon 07551 94986-30 · info@top100.de · www.top100.de', {
+    font: fonts.sansRegular, size: 7, color: C.white, x: MARGIN, y: 693.5,
     maxWidth: CONTENT_W, align: 'center',
   });
-  drawText(ctx.page, 'Wissenschaftliche Leitung: Fraunhofer-Institut für Arbeitswirtschaft und Organisation IAO', {
-    font: ctx.fonts.sansRegular, size: 9, color: C.goldLight, x: MARGIN, y: 428,
+  drawText(page, 'Wissenschaftliche Leitung: Fraunhofer-Institut für Arbeitswirtschaft und Organisation IAO', {
+    font: fonts.sansRegular, size: 7, color: C.white, x: MARGIN, y: 703,
     maxWidth: CONTENT_W, align: 'center',
   });
-  drawFooter(ctx, 25, REPORT_TITLE, footerRight(name));
 }
 
 // ---------------------------------------------------------------------------
@@ -986,7 +1327,7 @@ export async function buildReport(
   {
     const page = newPage(doc, true);
     const ctx: PageContext = { doc, page, fonts, dark: true };
-    pageToc(ctx, company);
+    await pageToc(ctx, company, assets);
   }
 
   // --- Seite 3: Vorwort ---
@@ -1008,20 +1349,20 @@ export async function buildReport(
   {
     const page = newPage(doc);
     const ctx: PageContext = { doc, page, fonts, dark: false };
-    pageLever(ctx, company, nctx);
+    await pageLever(ctx, company, nctx, assets);
   }
 
   // --- Seite 6: TOP 100 in Zahlen ---
   {
     const page = newPage(doc);
     const ctx: PageContext = { doc, page, fonts, dark: false };
-    pageTop100Numbers(ctx, company);
+    await pageTop100Numbers(ctx, company, assets);
   }
 
   {
-    const page = newPage(doc);
-    const ctx: PageContext = { doc, page, fonts, dark: false };
-    pageMethodHero(ctx, company);
+    const page = newPage(doc, true);
+    const ctx: PageContext = { doc, page, fonts, dark: true };
+    await pageMethodHero(ctx, company, assets);
   }
 
   {
@@ -1039,7 +1380,7 @@ export async function buildReport(
   {
     const page = newPage(doc, true);
     const ctx: PageContext = { doc, page, fonts, dark: true };
-    pageIndexHero(ctx, company, benchmark, nctx);
+    await pageIndexHero(ctx, company, benchmark, nctx, assets);
   }
 
   {
@@ -1090,7 +1431,7 @@ export async function buildReport(
   {
     const page = newPage(doc, true);
     const ctx: PageContext = { doc, page, fonts, dark: true };
-    pageBack(ctx, company);
+    await pageBack(ctx, assets);
   }
 
   return doc.save();
