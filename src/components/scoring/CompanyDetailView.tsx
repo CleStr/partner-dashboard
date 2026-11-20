@@ -261,9 +261,9 @@ export default function CompanyDetailView({ company, result, benchmarks, onBack 
             <div className="small">Gewicht {model.weights.m2 * 100} % · Perzentilränge in Klasse {company.record.sizeClass ?? '–'}</div>
           </div>
           <div className="sc-module-card">
-            <div className="sc-module-head">M3 · TOP-Innovation (vorläufig)</div>
+            <div className="sc-module-head">M3 · TOP-Innovation (KI-basiert)</div>
             <PowerBar compact value={company.m3?.provisionalScore ?? null} benchmark100={bench?.m3Mean ?? null} />
-            <div className="small">Gewicht {model.weights.m3 * 100} % · Score-Basis STR_21, Rubrik offen</div>
+            <div className="small">Gewicht {model.weights.m3 * 100} % · KI-Innovationsscore (×20 → 0–100), leer vor KI-Auswertung</div>
           </div>
         </div>
       </div>
@@ -454,11 +454,11 @@ export default function CompanyDetailView({ company, result, benchmarks, onBack 
       {/* M3 + Kontext */}
       <div className="card">
         <div className="card-kicker">Unternehmensdetail</div>
-        <div className="card-header">M3 · TOP-Innovation (vorläufig) und Kontext</div>
+        <div className="card-header">M3 · TOP-Innovation (KI-basiert) und Kontext</div>
         <table className="sc-table">
           <tbody>
             <tr>
-              <td className="small">STR_21 (Score-Basis M3)</td>
+              <td className="small">KI-Innovationsscore (Score-Basis M3)</td>
               <td>{company.m3?.rawAnswer ?? '–'} → {company.m3?.provisionalScore !== null && company.m3?.provisionalScore !== undefined ? fmtPct(company.m3.provisionalScore) : 'nicht bewertbar'}</td>
             </tr>
             <tr>
@@ -472,8 +472,9 @@ export default function CompanyDetailView({ company, result, benchmarks, onBack 
           </tbody>
         </table>
         <p className="small sc-footnote">
-          M3 ist vorläufig (§6): Die Rubrik für STR_21 ist noch nicht final festgelegt. Der Wert fließt
-          mit {model.weights.m3 * 100} % in den Index ein, solange die Rubrik offen ist.
+          M3 wird aus der KI-Jury-Auswertung der „Wirkung der Innovation" befüllt (Innovationsscore 1–5, ×20 → 0–100).
+          Vor der KI-Auswertung bleibt M3 leer; der Gesamtindex wird dann allein aus M1+M2 gebildet (Gewichts-Umverteilung).
+          Nach Abschluss fließt M3 mit {model.weights.m3 * 100} % in den Index ein.
         </p>
       </div>
 

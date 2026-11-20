@@ -429,16 +429,20 @@ export function computeM2(records: CompanyRecord[]): Map<string, M2Result> {
 }
 
 // ---------------------------------------------------------------------------
-// Schritt 4: M3 (vorläufig, §6)
+// Schritt 4: M3 — KI-bewerteter Innovationsscore (LLM-Jury).
+// Vor der KI-Auswertung ist M3 leer (null); der Gesamtindex wird dann über
+// die implizite Gewichts-Umverteilung aus M1+M2 gebildet. Nach dem LLM-Lauf
+// wird M3 aus dem Innovationsscore (1–5, ×20 → 0–100) befüllt.
 // ---------------------------------------------------------------------------
 
-export function computeM3(rec: CompanyRecord): M3Result | null {
-  const a = rec.m3Answer;
-  if (!a) return null;
-  if (a.kind === 'valid') {
-    return { provisionalScore: a.value, rawAnswer: a.raw, isProvisional: true };
+export function computeM3(rec: CompanyRecord, llmInnovationScore?: number | null): M3Result | null {
+  const raw = rec.m3Answer?.raw ?? null;
+  if (llmInnovationScore == null) {
+    // Noch keine KI-Bewertung für diesen Fall → M3 bleibt leer
+    return raw != null ? { provisionalScore: null, rawAnswer: raw, source: 'none' } : null;
   }
-  return { provisionalScore: null, rawAnswer: a.raw, isProvisional: true };
+  const score = Math.round(llmInnovationScore * 20); // 1–5 → 20–100
+  return { provisionalScore: score, rawAnswer: raw, source: 'llm' };
 }
 
 // ---------------------------------------------------------------------------
@@ -553,7 +557,8 @@ function computeStatus(rec: CompanyRecord, config: ScoringConfig): StatusInfo {
 export function computeScoring(
   rows: Record<string, string>[],
   deps: BuildRecordsDeps,
-  config: ScoringConfig = DEFAULT_CONFIG
+  config: ScoringConfig = DEFAULT_CONFIG,
+  llmInnovationScores?: Map<string, number>
 ): ScoringResult {
   const records = buildRecords(rows, deps);
 
@@ -567,10 +572,13 @@ export function computeScoring(
   // M2 je Größenklasse
   const m2s = computeM2(records);
 
-  // M3 je Firma
+  // M3 je Firma — aus KI-bewertetem Innovationsscore (caseKey → Score 1–5).
+  // Ohne KI-Auswertung bleibt M3 leer; der Gesamtindex nutzt dann implizit
+  // die Gewichts-Umverteilung über M1+M2.
   const m3s = new Map<string, M3Result>();
   for (const rec of records) {
-    const m3 = computeM3(rec);
+    const llmScore = llmInnovationScores?.get(rec.caseKey) ?? null;
+    const m3 = computeM3(rec, llmScore);
     if (m3) m3s.set(rec.id, m3);
   }
 

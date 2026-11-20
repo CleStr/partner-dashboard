@@ -98,14 +98,10 @@ async function buildJuryJustification(
     company: c.company,
     innovationScore: c.innovation_score,
     innovationScoreFloat: c.innovation_score_float,
-    faScore: c.future_agenda_score,
-    finalScore: c.final_score,
-    faPrimary: c.future_agenda_primary_name ?? '',
     innovationType: c.innovation_type ?? '',
     innovationNovelty: c.innovation_novelty ?? '',
     scopeLevel: c.scope_level,
     suggestedReason: c.suggested_reason ?? '',
-    faReason: c.future_agenda_reason ?? '',
     str22Text,
   };
 
@@ -226,8 +222,9 @@ export async function runGesamtergebnis(
     report();
   }
 
-  // Nur bewertete Fälle (mit final_score) für Ranking berücksichtigen
-  const evaluated = allCases.filter((c) => c.final_score !== null);
+  // Nur bewertete Fälle (mit Innovationsscore) für Ranking berücksichtigen.
+  // Die Zukunftsagenda fließt nicht in die Bewertung ein.
+  const evaluated = allCases.filter((c) => c.innovation_score !== null);
 
   // --- verdict_counts ---
   const verdictCounts = { ja: 0, vielleicht: 0, nein: 0, nicht_pruefbar: 0 };
@@ -239,8 +236,8 @@ export async function runGesamtergebnis(
   }
 
   // --- Höchstpunktzahl-Check ---
-  const maxScore = 25;
-  const maxScorers = evaluated.filter((c) => c.final_score === maxScore);
+  const maxScore = 5;
+  const maxScorers = evaluated.filter((c) => c.innovation_score === maxScore);
 
   // --- Pro Größenklasse: Top3 + Ties ermitteln ---
   const justificationMode = 'top3_per_class';
@@ -250,12 +247,12 @@ export async function runGesamtergebnis(
   for (const sc of SIZE_CLASSES) {
     const key = sc.key;
     const casesInClass = allCases
-      .filter((c) => c.size_class === key && c.final_score !== null)
-      .sort((a, b) => (b.final_score ?? 0) - (a.final_score ?? 0));
+      .filter((c) => c.size_class === key && c.innovation_score !== null)
+      .sort((a, b) => (b.innovation_score ?? 0) - (a.innovation_score ?? 0));
     if (casesInClass.length === 0) continue;
     const thresholdIdx = Math.min(2, casesInClass.length - 1);
-    const thresholdScore = casesInClass[thresholdIdx].final_score ?? 0;
-    const topWithTies = casesInClass.filter((c) => (c.final_score ?? 0) >= thresholdScore);
+    const thresholdScore = casesInClass[thresholdIdx].innovation_score ?? 0;
+    const topWithTies = casesInClass.filter((c) => (c.innovation_score ?? 0) >= thresholdScore);
     justifiedByClass[key] = topWithTies;
     toJustify.push(...topWithTies);
   }
@@ -288,7 +285,7 @@ export async function runGesamtergebnis(
     const key = sc.key;
     const casesInClass = evaluated
       .filter((c) => c.size_class === key)
-      .sort((a, b) => (b.final_score ?? 0) - (a.final_score ?? 0));
+      .sort((a, b) => (b.innovation_score ?? 0) - (a.innovation_score ?? 0));
     rankings[key] = {
       label: sc.label,
       desc: sc.desc,
@@ -300,7 +297,7 @@ export async function runGesamtergebnis(
   // Unbekannte Größenklasse (falls vorhanden)
   const unknown = evaluated
     .filter((c) => c.size_class === 'unbekannt')
-    .sort((a, b) => (b.final_score ?? 0) - (a.final_score ?? 0));
+    .sort((a, b) => (b.innovation_score ?? 0) - (a.innovation_score ?? 0));
   if (unknown.length > 0) {
     rankings['unbekannt'] = {
       label: 'Unbekannte Größenklasse',

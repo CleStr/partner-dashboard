@@ -142,6 +142,30 @@ export default function App() {
 
   const refreshHealth = useCallback(() => setHealthTick((t) => t + 1), []);
 
+  // Nach Abschluss der KI-Jury-Auswertung: Modul 3 aus dem KI-Innovationsscore
+  // befüllen und das regelbasierte Scoring (Gesamtindex/Ranking) automatisch
+  // neu berechnen. Vor dem KI-Lauf bleibt M3 leer (implizite Gewichts-
+  // Umverteilung über M1+M2). Läuft auch bei Config-Änderungen.
+  const overallResult = overallRun.result;
+  useEffect(() => {
+    if (!scoringConfig) return;
+    const llmScores = new Map<string, number>();
+    for (const c of overallResult?.all_cases ?? []) {
+      if (c.innovation_score != null) llmScores.set(c.case_key, c.innovation_score);
+    }
+    let cancelled = false;
+    void (async () => {
+      const rawRows = (await query('SELECT * FROM responses ORDER BY rowid')) as Record<string, string>[];
+      if (cancelled) return;
+      const result = computeScoring(rawRows, { original: store.originalByNewName.bind(store) }, scoringConfig, llmScores.size > 0 ? llmScores : undefined);
+      if (!cancelled) setScoringResult(result);
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [overallResult, scoringConfig, store]);
+
   const tokenBadgeClass =
     tokenState === 'ok' ? 'llm-token-badge--ok'
     : tokenState === 'checking' || tokenState === 'not_configured' ? ''
@@ -249,12 +273,9 @@ export default function App() {
           result={scoringResult}
           config={scoringConfig}
           onConfigChange={(next) => {
+            // Neuberechnung übernimmt der useEffect oben (berücksichtigt auch
+            // vorhandene KI-Innovationsscores für Modul 3).
             setScoringConfig(next);
-            void (async () => {
-              const rawRows = (await query('SELECT * FROM responses ORDER BY rowid')) as Record<string, string>[];
-              const result = computeScoring(rawRows, { original: store.originalByNewName.bind(store) }, next);
-              setScoringResult(result);
-            })();
           }}
         />
       )}

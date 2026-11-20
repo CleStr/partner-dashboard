@@ -303,9 +303,9 @@ export async function evaluatePlausibilityLlm(
     result.innovation_score = inn.scoreInt;
     result.innovation_score_float = pythonRound2(inn.scoreFloat);
     result.innovation_detail = inn.detail;
-    if (result.future_agenda_score !== null) {
-      result.final_score = inn.scoreInt * result.future_agenda_score;
-    }
+    // Endergebnis = Innovationsscore (1-5); Zukunftsagenda fließt nicht in
+    // die Bewertung ein (nur Sonderpreisvergabe).
+    result.final_score = inn.scoreInt;
     return result;
   }
 
@@ -329,9 +329,7 @@ export async function evaluatePlausibilityLlm(
     result.innovation_score = inn.scoreInt;
     result.innovation_score_float = pythonRound2(inn.scoreFloat);
     result.innovation_detail = inn.detail;
-    if (result.innovation_score !== null && result.future_agenda_score !== null) {
-      result.final_score = result.innovation_score * result.future_agenda_score;
-    }
+    result.final_score = inn.scoreInt;
     return result;
   }
 
@@ -359,9 +357,7 @@ export async function evaluatePlausibilityLlm(
     result.innovation_score = inn.scoreInt;
     result.innovation_score_float = pythonRound2(inn.scoreFloat);
     result.innovation_detail = inn.detail;
-    if (inn.scoreInt !== null && result.future_agenda_score !== null) {
-      result.final_score = inn.scoreInt * result.future_agenda_score;
-    }
+    result.final_score = inn.scoreInt;
     return result;
   }
 
@@ -428,9 +424,7 @@ export async function evaluatePlausibilityLlm(
     result.innovation_score = inn.scoreInt;
     result.innovation_score_float = pythonRound2(inn.scoreFloat);
     result.innovation_detail = inn.detail;
-    if (result.innovation_score !== null && result.future_agenda_score !== null) {
-      result.final_score = result.innovation_score * result.future_agenda_score;
-    }
+    result.final_score = inn.scoreInt;
   }
 
   return result;

@@ -125,12 +125,12 @@ export interface M2Result {
 }
 
 export interface M3Result {
-  /** vorläufiger Score-Basiswert (STR_21 rekodiert, 0–100) */
+  /** Modul-3-Score 0–100: KI-bewerteter Innovationsscore (1–5) × 20; null vor dem KI-Lauf */
   provisionalScore: number | null;
-  /** Rohantwort STR_21 */
+  /** Rohantwort STR_21 (Dokumentation) */
   rawAnswer: string | null;
-  /** Kennzeichnung „vorläufig" (§6) */
-  isProvisional: boolean;
+  /** Quelle des Scores: 'llm' = KI-Jury-Innovationsscore, 'none' = noch nicht bewertet */
+  source: 'llm' | 'none';
 }
 
 // ---------------------------------------------------------------------------

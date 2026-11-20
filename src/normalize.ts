@@ -135,11 +135,9 @@ export function normalizeLlmResult(
     String(parsed['future_orientation'] ?? '').trim().toLowerCase(),
   );
 
-  // Endergebnis: Produkt aus Innovationsscore und Zukunftsagenda-Score (1-25).
-  let finalScore: number | null = null;
-  if (futureAgendaScore !== null) {
-    finalScore = inn.scoreInt * futureAgendaScore;
-  }
+  // Endergebnis: Innovationsscore (1-5). Die Zukunftsagenda fließt NICHT in
+  // die Bewertung ein — sie dient ausschließlich der Sonderpreisvergabe.
+  const finalScore: number | null = inn.scoreInt;
 
   return {
     llm_model: LLM_DEFAULTS.model,

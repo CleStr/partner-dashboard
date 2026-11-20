@@ -160,14 +160,10 @@ export interface JuryCaseData {
   company: string;
   innovationScore: number | null;
   innovationScoreFloat: number | null;
-  faScore: number | null;
-  finalScore: number | null;
-  faPrimary: string;
   innovationType: string;
   innovationNovelty: string;
   scopeLevel: number | null;
   suggestedReason: string;
-  faReason: string;
   str22Text: string;
 }
 
@@ -183,25 +179,20 @@ Fall-ID: ${c.fallId}
 
 Bewertungsergebnisse:
 - Innovationsscore: ${innDisplay}/5
-- Zukunftsagenda-Score: ${c.faScore}/5
-- Gesamtscore: ${c.finalScore}/25
-- Primäre Zukunftsagenda: ${c.faPrimary}
 
 Innovation (Kurzbeschreibung durch Gutachter): ${c.innovationType}
 Neuheitsgrad: ${c.innovationNovelty}
 Wirkungsbreite (Scope): ${c.scopeLevel}/5
 
 Begründung Innovationsscore: ${c.suggestedReason}
-Begründung Zukunftsagenda: ${c.faReason}
 
 Innovationstext (STR_22):
 ${c.str22Text}
 
 Aufgabe: Verfasse eine belastbare Jury-Begründung, warum dieses Unternehmen
-den erreichten Gesamtscore von ${c.finalScore}/25 Punkten erreicht hat. Gehe ein auf:
+den erreichten Innovationsscore von ${innDisplay}/5 Punkten erreicht hat. Gehe ein auf:
 1. Die Art und Wirkung der Innovation.
-2. Den Beitrag zur Zukunftsagenda (${c.faPrimary}).
-3. Warum die geprüfte Bewertung (Innovationsscore ${c.innovationScore}/5, Zukunftsagenda-Score ${c.faScore}/5)
+2. Warum die geprüfte Bewertung (Innovationsscore ${c.innovationScore}/5)
    nachvollziehbar und gerechtfertigt ist.
 
 Schreibe als Fließtext, sachlich und präzise. Keine Aufzählung.`;

@@ -12,6 +12,8 @@ import {
 import type { ScoringResult, ScoredCompany } from '../scoring/model';
 import { activeWeightModel } from '../scoring/config';
 import { fmtNum, robustnessLabel, statusLabel } from './scoring/format';
+import { computeAwards, type AwardsResult } from '../awards';
+import { FUTURE_AGENDA_SCORE_LABELS } from '../constants';
 
 // Lifted Run-State: lebt in App.tsx, damit das Ergebnis beim Tab-Wechsel
 // erhalten bleibt (bedingter Mount verwirft lokalen State) und die Reiter
@@ -40,11 +42,13 @@ interface Props {
 }
 
 // Badge-Helper, portiert aus static/app.js (wie ZukunftView.tsx).
+// Gesamtscore = Innovationsscore (1–5); die Zukunftsagenda fließt nicht in
+// die Bewertung ein (sie dient der Sonderpreisvergabe).
 function finalScoreBadgeClass(score: number | null): string {
   if (score === null || score === undefined) return 'none';
-  if (score >= 20) return 'ja';
-  if (score >= 12) return 'vielleicht';
-  if (score >= 6) return 'nein';
+  if (score >= 4) return 'ja';
+  if (score >= 3) return 'vielleicht';
+  if (score >= 2) return 'nein';
   return 'none';
 }
 
@@ -190,10 +194,11 @@ export default function GesamtView({ store, run, setRun, scoringResult }: Props)
           <h2>Gesamtauswertung</h2>
         </div>
         <p className="gesamtergebnis-intro">
-          Führt die kombinierte Auswertung für <em>Wirkung der Innovation</em> und{' '}
-          <em>Zukunftsagenda</em> für alle Organisationen durch. Sie erhalten die geprüften
-          Punktzahlen, den Gesamtscore und ein Ranking nach Größenklasse (Beschäftigte in
-          Deutschland). Für die Top-Unternehmen wird eine belastbare Jury-Begründung generiert.
+          Führt die KI-Prüfung der <em>Wirkung der Innovation</em> für alle Organisationen
+          durch. Sie erhalten die geprüften Innovationsscores (1–5) und ein Ranking nach
+          Größenklasse (Beschäftigte in Deutschland). Für die Top-Unternehmen wird eine
+          belastbare Jury-Begründung generiert. Die <em>Zukunftsagenda</em> fließt nicht in
+          die Bewertung ein — sie wird separat für die Sonderpreisvergabe ausgewertet.
         </p>
         <div className="gesamtergebnis-controls">
           <button className="btn gesamtergebnis-run" onClick={runAll} disabled={running || !rows}>
@@ -235,7 +240,7 @@ export default function GesamtView({ store, run, setRun, scoringResult }: Props)
               </div>
               <div className="gesamtergebnis-stat">
                 <span className="stat-num">{result.summary.n_max_scorers}</span>
-                <span className="stat-label">Höchstpunktzahl (25)</span>
+                <span className="stat-label">Höchstpunktzahl (5)</span>
               </div>
               <div className="gesamtergebnis-stat">
                 <span className="stat-num">{result.summary.n_justified}</span>
@@ -251,6 +256,9 @@ export default function GesamtView({ store, run, setRun, scoringResult }: Props)
               </div>
             </div>
           </section>
+
+          {/* Sonderpreise Zukunftsagenda (A: innovationsstärkstes Unternehmen je Feld, B: stärkster einzelner Innovationsbeitrag) */}
+          <AwardsSection result={result} />
 
           {/* Jury-Begründungen mit Subreitern pro Größenklasse */}
           {classTabs.length > 0 && (
@@ -320,14 +328,11 @@ export default function GesamtView({ store, run, setRun, scoringResult }: Props)
                           <small>1–5</small>
                         </th>
                         <th>
-                          Zukunfts-
-                          <br />
-                          agenda
-                        </th>
-                        <th>
                           Gesamt-
                           <br />
                           score
+                          <br />
+                          <small>1–5</small>
                         </th>
                       </tr>
                     </thead>
@@ -355,10 +360,6 @@ export default function GesamtView({ store, run, setRun, scoringResult }: Props)
                               <small className="muted"> /5</small>
                             </td>
                             <td>
-                              {c.future_agenda_score ?? '–'}
-                              <small className="muted"> /5</small>
-                            </td>
-                            <td>
                               {c.final_score != null ? (
                                 <span className={`verdict-badge ${finalScoreBadgeClass(c.final_score)}`} style={{ fontWeight: 'bold' }}>
                                   {c.final_score}
@@ -366,6 +367,7 @@ export default function GesamtView({ store, run, setRun, scoringResult }: Props)
                               ) : (
                                 <span className="muted">–</span>
                               )}
+                              <small className="muted"> /5</small>
                             </td>
                           </tr>
                         );
@@ -384,12 +386,14 @@ export default function GesamtView({ store, run, setRun, scoringResult }: Props)
 
 /**
  * Komplettes Gesamtergebnis: Modul 1 (Innovationskraft), Modul 2 (Wirkung),
- * Modul 3 (Zukunft) — regelbasiert, unabhängig von der LLM-Jury.
- * Zeigt je Größenklasse die Rangliste mit M1/M2/M3-Modulwerten und Gesamtindex.
+ * Modul 3 (KI-bewertete Innovationswirkung).
+ * M1/M2 werden regelbasiert sofort beim Laden berechnet; M3 entsteht erst
+ * durch die KI-Jury-Auswertung und füllt sich danach automatisch.
  */
 function CompleteResultSection({ result }: { result: ScoringResult }) {
   const model = activeWeightModel(result.config);
   const ranked = result.ranked;
+  const hasLlmM3 = ranked.some((c) => c.m3?.provisionalScore != null);
 
   // Größenklassen aus den gerankten Firmen ableiten (Reihenfolge klein → gross)
   const byClass = new Map<string, ScoredCompany[]>();
@@ -440,10 +444,13 @@ function CompleteResultSection({ result }: { result: ScoringResult }) {
         {new Date(result.computedAt).toLocaleString('de-DE')}.
       </p>
       <p className="muted" style={{ marginTop: 0 }}>
-        <strong>Hinweis:</strong> Diese Modulwerte (1–3) werden automatisch beim Laden der
-        Daten lokal im Browser berechnet — unabhängig von der KI-Jury-Auswertung
-        (&bdquo;Gesamtauswertung durchführen&ldquo;), die zusätzlich die Jury-Begründungen
-        erzeugt. Modul 3 ist provisorisch (§12).
+        <strong>Hinweis:</strong> Modul 1 und Modul 2 werden automatisch beim Laden der
+        Daten lokal im Browser berechnet. Modul 3 ist der <em>KI-bewertete</em> Innovationsscore
+        (1–5, auf 0–100 reskaliert) aus der Jury-Auswertung (&bdquo;Gesamtauswertung
+        durchführen&ldquo;): Vor dem KI-Lauf bleibt Modul 3 leer und der Gesamtindex wird
+        automatisch über die verbleibenden Module umgerechnet (implizite
+        Gewichts-Umverteilung). Nach Abschluss der KI-Auswertung füllt sich Modul 3 und
+        das Gesamtranking passt sich automatisch an.
       </p>
 
       <div className="gesamtergebnis-stats">
@@ -496,7 +503,7 @@ function CompleteResultSection({ result }: { result: ScoringResult }) {
                     </th>
                     <th>
                       Modul 3<br />
-                      <small>Zukunft (provisorisch)</small>
+                      <small>KI-Innovationswirkung</small>
                     </th>
                     <th>
                       Gesamt-<br />
@@ -524,11 +531,15 @@ function CompleteResultSection({ result }: { result: ScoringResult }) {
                         <td>{fmtNum(c.m2?.score ?? null, 1)}</td>
                         <td>
                           {c.m3?.provisionalScore != null ? (
-                            <span title="Provisorischer Modul-3-Wert: regelbasierte Umcodierung der Innovationswirkung (STR_21), keine KI-Jury-Bewertung">
+                            <span title="Modul 3: KI-bewerteter Innovationsscore (1–5, auf 0–100 reskaliert) aus der Jury-Auswertung">
                               {fmtNum(c.m3?.provisionalScore ?? null, 1)}
                             </span>
-                          ) : (
+                          ) : hasLlmM3 ? (
                             fmtNum(null, 1)
+                          ) : (
+                            <span className="muted" title="Wird automatisch nach der KI-Jury-Auswertung befüllt">
+                              – (nach KI-Auswertung)
+                            </span>
                           )}
                         </td>
                         <td>
@@ -548,8 +559,219 @@ function CompleteResultSection({ result }: { result: ScoringResult }) {
   );
 }
 
+/**
+ * Sonderpreise Zukunftsagenda: Die Zukunftsagenda fließt nicht in die
+ * Gesamtbewertung ein, sondern stiftet je der 7 Felder zwei Preise:
+ * (A) innovationsstärkstes Unternehmen im Feld (höchster KI-Innovationsscore),
+ * (B) stärkster einzelner Innovationsbeitrag im Feld (höchster
+ * Zukunftsagenda-Score). Gesamtmatrix + Top-5-Tabellen je Feld.
+ */
+function AwardsSection({ result }: { result: OverallResult }) {
+  const awards: AwardsResult = computeAwards(result);
+  const nFieldsWithCases = awards.fields.filter((f) => f.n_cases > 0).length;
+
+  return (
+    <section className="card awards-card">
+      <div className="card-kicker">Sonderpreise</div>
+      <div className="card-header">
+        <h2>Sonderpreise Zukunftsagenda</h2>
+        <span className="muted">
+          {awards.n_evaluated} von {awards.n_total_cases} bewerteten Fällen zugeordnet
+        </span>
+      </div>
+      <p className="muted" style={{ marginTop: 0 }}>
+        Die Zukunftsagenda fließt <strong>nicht</strong> in die Gesamtbewertung ein. Je Feld
+        der sieben TOP100-Zukunftsagenden werden zwei Sonderpreise vergeben:{' '}
+        <strong>(A) Innovationsstärkstes Unternehmen</strong> — höchster KI-Innovationsscore
+        (1–5) unter den Unternehmen, deren primäre Zukunftsagenda dieses Feld ist;{' '}
+        <strong>(B) Stärkster einzelner Innovationsbeitrag</strong> — höchster
+        Zukunftsagenda-Score (1–5), also der belegbar stärkste Beitrag der Innovation zu
+        diesem Thema. Zuordnung über die <em>primäre</em> Agenda des Falls.
+      </p>
+
+      {awards.n_evaluated === 0 ? (
+        <p className="muted">
+          Noch keine bewerteten Fälle mit Zukunftsagenda-Zuordnung — bitte zuerst die
+          Gesamtauswertung durchführen.
+        </p>
+      ) : (
+        <>
+          {/* Gesamtmatrix: 7 Felder × Gewinner A/B + Fallzahl */}
+          <h3 className="awards-subheading">Gesamtmatrix</h3>
+          <div className="table-wrap">
+            <table className="ranking-table awards-matrix">
+              <thead>
+                <tr>
+                  <th className="rank-col">#</th>
+                  <th>Feld der Zukunftsagenda</th>
+                  <th>
+                    Fälle<br />
+                    <small>primäre Agenda</small>
+                  </th>
+                  <th>
+                    (A) Innovationsstärkstes<br />
+                    Unternehmen
+                  </th>
+                  <th>
+                    (A) Innovations-<br />
+                    score
+                  </th>
+                  <th>
+                    (B) Stärkster einzelner<br />
+                    Innovationsbeitrag
+                  </th>
+                  <th>
+                    (B) Agenda-<br />
+                    score
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {awards.fields.map((f) => {
+                  const winnerA = f.top_innovation[0];
+                  const winnerB = f.top_contribution[0];
+                  return (
+                    <tr key={f.field} className={winnerA || winnerB ? 'awards-winner-row' : ''}>
+                      <td className="rank-col">{f.field}</td>
+                      <td>
+                        <strong>{f.label}</strong>
+                      </td>
+                      <td>{f.n_cases}</td>
+                      <td>{winnerA ? winnerA.company : <span className="muted">–</span>}</td>
+                      <td>
+                        {winnerA?.innovation_score != null ? (
+                          <span className="verdict-badge ja" style={{ fontWeight: 'bold' }}>
+                            {winnerA.innovation_score}
+                          </span>
+                        ) : (
+                          <span className="muted">–</span>
+                        )}
+                      </td>
+                      <td>{winnerB ? winnerB.company : <span className="muted">–</span>}</td>
+                      <td>
+                        {winnerB?.future_agenda_score != null ? (
+                          <span className="verdict-badge ja" style={{ fontWeight: 'bold' }}>
+                            {winnerB.future_agenda_score}
+                          </span>
+                        ) : (
+                          <span className="muted">–</span>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+
+          {/* Top-5-Tabellen je Feld */}
+          <h3 className="awards-subheading">
+            Top 5 je Feld ({nFieldsWithCases} Felder mit Fällen)
+          </h3>
+          {awards.fields.map((f) => (
+            <div key={f.field} className="awards-field-block">
+              <h4>
+                {f.field}. {f.label}{' '}
+                <small className="muted">· {f.n_cases} Fall{f.n_cases === 1 ? '' : 'e'}</small>
+              </h4>
+              {f.n_cases === 0 ? (
+                <p className="muted awards-empty-field">
+                  Kein bewerteter Fall mit dieser primären Agenda.
+                </p>
+              ) : (
+                <div className="awards-top-tables">
+                  <div className="awards-top-table">
+                    <div className="awards-top-title">(A) Innovationsstärkstes Unternehmen</div>
+                    <div className="table-wrap">
+                      <table className="ranking-table">
+                        <thead>
+                          <tr>
+                            <th className="rank-col">#</th>
+                            <th>Unternehmen</th>
+                            <th>
+                              Innovations-<br />
+                              score <small>1–5</small>
+                            </th>
+                            <th>
+                              Agenda-<br />
+                              score <small>1–5</small>
+                            </th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {f.top_innovation.map((e) => (
+                            <tr key={e.case_key} className={e.rank === 1 ? 'rank-1' : ''}>
+                              <td className="rank-col">{e.rank}</td>
+                              <td className="company-cell">
+                                <strong>{e.company}</strong>
+                                <small className="muted">
+                                  {e.size_class_label} · Fall-ID: {e.fall_id}
+                                </small>
+                              </td>
+                              <td>
+                                <span className={`verdict-badge ${innovationScoreBadgeClass(e.innovation_score)}`} style={{ fontWeight: 'bold' }}>
+                                  {e.innovation_score ?? '–'}
+                                </span>
+                              </td>
+                              <td>{e.future_agenda_score ?? '–'}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                  <div className="awards-top-table">
+                    <div className="awards-top-title">(B) Stärkster einzelner Innovationsbeitrag</div>
+                    <div className="table-wrap">
+                      <table className="ranking-table">
+                        <thead>
+                          <tr>
+                            <th className="rank-col">#</th>
+                            <th>Unternehmen</th>
+                            <th>
+                              Agenda-<br />
+                              score <small>1–5</small>
+                            </th>
+                            <th>Beitrag</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {f.top_contribution.map((e) => (
+                            <tr key={e.case_key} className={e.rank === 1 ? 'rank-1' : ''}>
+                              <td className="rank-col">{e.rank}</td>
+                              <td className="company-cell">
+                                <strong>{e.company}</strong>
+                                <small className="muted">
+                                  {e.size_class_label} · Fall-ID: {e.fall_id}
+                                </small>
+                              </td>
+                              <td>
+                                <span className="verdict-badge ja" style={{ fontWeight: 'bold' }}>
+                                  {e.future_agenda_score ?? '–'}
+                                  {e.future_agenda_score != null && FUTURE_AGENDA_SCORE_LABELS[e.future_agenda_score]
+                                    ? ` — ${FUTURE_AGENDA_SCORE_LABELS[e.future_agenda_score]}`
+                                    : ''}
+                                </span>
+                              </td>
+                              <td className="awards-reason-cell">{e.future_agenda_reason || '–'}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+          ))}
+        </>
+      )}
+    </section>
+  );
+}
+
 function JuryCard({ c, index }: { c: OverallCase; index: number }) {
-  const isMax = c.final_score === 25;
+  const isMax = c.final_score === 5;
   return (
     <div className="jury-card">
       <div className="jury-card-header">
@@ -560,14 +782,8 @@ function JuryCard({ c, index }: { c: OverallCase; index: number }) {
           </small>
         </div>
         <div className="jury-scores">
-          <span className="jury-score-pill">
-            Innovation: <strong>{c.innovation_score ?? '–'}/5</strong>
-          </span>
-          <span className="jury-score-pill">
-            Zukunft: <strong>{c.future_agenda_score ?? '–'}/5</strong>
-          </span>
           <span className="jury-score-pill jury-score-final">
-            Gesamt: <strong>{c.final_score ?? '–'}/25</strong>
+            Innovationsscore: <strong>{c.innovation_score ?? '–'}/5</strong>
           </span>
           {isMax ? (
             <span className="verdict-badge ja">Höchstpunktzahl</span>

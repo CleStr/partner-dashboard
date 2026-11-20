@@ -171,7 +171,7 @@ export default function ScoringOverviewTable({ result, onSelect, onGeneratePdf, 
           </tbody>
         </table>
         <p className="small sc-footnote">
-          * M3 ist vorläufig (§6): Score-Basis STR_21, Rubrik noch nicht final festgelegt.
+          * M3 = KI-Innovationsscore (LLM-Jury „Wirkung der Innovation", ×20 → 0–100); vor der KI-Auswertung leer.
           Kann-Befunde fließen NICHT in den Index ein (§5).
         </p>
       </div>

@@ -43,8 +43,8 @@ import { identityOriginal, makeRows, type CompanySpec } from './fixtures';
 
 const deps = { original: identityOriginal };
 
-function run(specs: CompanySpec[]) {
-  return computeScoring(makeRows(specs), deps);
+function run(specs: CompanySpec[], llmInnovationScores?: Map<string, number>) {
+  return computeScoring(makeRows(specs), deps, undefined, llmInnovationScores);
 }
 
 function companyByName(result: ReturnType<typeof computeScoring>, name: string) {
@@ -81,17 +81,31 @@ describe('Fall 1: vollständiger Standardfall', () => {
     expect(alpha.m1?.scoreA).toBeCloseTo(75, 5); // alle '4' → 75
     expect(alpha.m1?.scoreB).toBeCloseTo(75, 5);
     expect(alpha.m2?.score).not.toBeNull();
-    expect(alpha.m3?.provisionalScore).toBe(75);
+    // Ohne LLM-Lauf ist Modul 3 leer (kein Provisorium mehr)
+    expect(alpha.m3?.provisionalScore).toBeNull();
+    expect(alpha.m3?.source).toBe('none');
     expect(alpha.status.status).toBe('eligible');
 
-    // Gesamtindex = gewichtete Summe (70/20/10)
+    // Gesamtindex = gewichtete Summe (70/20/10), M3-Gewicht wird
+    // implizit auf M1/M2 umverteilt, solange kein KI-Score vorliegt
     const primary = alpha.indices.find((i) => i.modelKey === 'primary')!;
     expect(primary.total).not.toBeNull();
-    const expected =
-      0.7 * (alpha.m1?.scoreA ?? 0) +
-      0.2 * (alpha.m2?.score ?? 0) +
-      0.1 * (alpha.m3?.provisionalScore ?? 0);
-    expect(primary.total!).toBeCloseTo(expected, 5);
+    const expectedNoM3 =
+      (0.7 * (alpha.m1?.scoreA ?? 0) + 0.2 * (alpha.m2?.score ?? 0)) / 0.9;
+    expect(primary.total!).toBeCloseTo(expectedNoM3, 5);
+
+    // Nach LLM-Lauf: KI-Innovationsscore (1–5) wird auf 0–100 reskaliert
+    // und fließt mit 10 % in den Gesamtindex ein
+    const r3 = run(specs, new Map([['Unbekannte Datei::row-0', 4]]));
+    const alphaLlm = companyByName(r3, 'Firma Alpha');
+    expect(alphaLlm.m3?.provisionalScore).toBe(80); // 4 × 20
+    expect(alphaLlm.m3?.source).toBe('llm');
+    const primaryLlm = alphaLlm.indices.find((i) => i.modelKey === 'primary')!;
+    const expectedWithM3 =
+      0.7 * (alphaLlm.m1?.scoreA ?? 0) +
+      0.2 * (alphaLlm.m2?.score ?? 0) +
+      0.1 * (alphaLlm.m3?.provisionalScore ?? 0);
+    expect(primaryLlm.total!).toBeCloseTo(expectedWithM3, 5);
 
     // Gewichtssummen der Modelle
     for (const model of WEIGHT_MODELS) {
@@ -513,12 +527,18 @@ describe('Fall 12: widersprüchliche Top-Innovationsangaben', () => {
 // ---------------------------------------------------------------------------
 
 describe('Fall 13: Rangänderung durch alternatives Modulgewicht', () => {
-  it('anderes M1/M2/M3-Gewicht kann die Rangfolge ändern', () => {
-    // Alpha: stark in M1, schwach in M2/M3
-    // Beta:  mittelmäßig in M1 (50), stark in M2/M3
-    // Gamma: überall Mittelmaß (liefert die nötige Perzentil-Spreizung:
-    //        mit nur 2 Firmen ist der Perzentilabstand max. 50 und Beta
-    //        überholt Alpha im S2-Modell nicht)
+  it('M3 bleibt ohne LLM-Lauf leer und KI-Scores drehen die Rangfolge', () => {
+    // Alpha: stark in M1, schwach in M2, KI-Innovationsscore 1
+    // Beta:  mittelmäßig in M1 (~56), stark in M2, KI-Innovationsscore 5
+    // Gamma: überall Mittelmaß, KI-Innovationsscore 3 (liefert die nötige
+    //        Perzentil-Spreizung: mit nur 2 Firmen ist der Perzentilabstand
+    //        max. 50 und Beta überholt Alpha im S2-Modell nicht)
+    const betaM1 = allM1('3');
+    for (const item of M1_ITEMS.filter(
+      (i) => i.gf === 'kunden_markt' || i.gf === 'strategie',
+    )) {
+      betaM1[item.newName] = '4';
+    }
     const specs: CompanySpec[] = [
       {
         name: 'Alpha',
@@ -530,7 +550,7 @@ describe('Fall 13: Rangänderung durch alternatives Modulgewicht', () => {
       {
         name: 'Beta',
         employees: '100',
-        m1: allM1('3'),
+        m1: betaM1,
         m2: { WIR_01: '60', WIR_02: '60', WIR_03: '60', WIR_04: '60', WIR_05: '60', WIR_06: '60', WIR_07: '10', WIR_08: '10' },
         str21: '5',
       },
@@ -542,25 +562,45 @@ describe('Fall 13: Rangänderung durch alternatives Modulgewicht', () => {
         str21: '3',
       },
     ];
-    const r = run(specs);
+
+    // Phase 1 — vor dem LLM-Lauf: M3 bleibt leer, M1/M2-Gewichte werden
+    // implizit umverteilt (primary: 0.7/0.2 → normiert auf 0.9).
+    const r0 = run(specs);
+    const alpha0 = companyByName(r0, 'Alpha');
+    expect(alpha0.m3?.provisionalScore).toBeNull();
+    expect(alpha0.m3?.source).toBe('none');
+    const expected0 = (0.7 * (alpha0.m1?.scoreA ?? 0) + 0.2 * (alpha0.m2?.score ?? 0)) / 0.9;
+    expect(alpha0.indices.find((i) => i.modelKey === 'primary')!.total).toBeCloseTo(expected0, 5);
+
+    // Phase 2 — nach dem LLM-Lauf: Score-Map (case_key → KI-Innovationsscore)
+    // füllt M3 (×20 auf 0–100) und dreht die Rangfolge im S2-Modell.
+    const llmScores = new Map<string, number>([
+      ['Unbekannte Datei::row-0', 1], // Alpha
+      ['Unbekannte Datei::row-1', 5], // Beta
+      ['Unbekannte Datei::row-2', 3], // Gamma
+    ]);
+    const r = run(specs, llmScores);
     const alpha = companyByName(r, 'Alpha');
     const beta = companyByName(r, 'Beta');
+    const gamma = companyByName(r, 'Gamma');
+
+    expect(alpha.m3?.provisionalScore).toBe(20);
+    expect(alpha.m3?.source).toBe('llm');
+    expect(beta.m3?.provisionalScore).toBe(100);
+    expect(gamma.m3?.provisionalScore).toBe(60);
 
     const rankOf = (c: ReturnType<typeof companyByName>, key: string) =>
       c.indices.find((i) => i.modelKey === key)!.rank;
 
-    // Primärmodell (M1 70 %): Alpha vor Beta
+    // Primärmodell (M1 70 %): Alpha bleibt vor Beta
     expect(rankOf(alpha, 'primary')).toBe(1);
     expect(rankOf(beta, 'primary')).toBe(2);
 
-    // S2 (M1 60 %, M3 15 %): Beta kann aufholen/überholen — hier prüfen wir,
-    // dass die Ränge sich unterscheiden können und Robustheit korrekt ableitet.
+    // S2 (M1 60 %, M3 15 %): Beta überholt Alpha
+    // Alpha M1=100, M2≈16.7, M3=20; Beta M1≈56.3, M2≈83.3, M3=100
+    // primary: A ≈ 75.3 > B ≈ 66.0 — S2: B ≈ 69.6 > A ≈ 67.2
     const rankAlphaS2 = rankOf(alpha, 'S2');
     const rankBetaS2 = rankOf(beta, 'S2');
-    // Alpha M1=100, M2 niedrig, M3=0; Beta M1=50, M2 hoch, M3=100
-    // primary: A = 0.7*100 + 0.2*m2A + 0.1*0; B = 0.7*50 + 0.2*m2B + 0.1*100
-    // S2:      A = 0.6*100 + 0.25*m2A + 0.15*0; B = 0.6*50 + 0.25*m2B + 0.15*100
-    // Beta überholt Alpha im S2-Modell:
     expect(rankAlphaS2).toBe(2);
     expect(rankBetaS2).toBe(1);
 

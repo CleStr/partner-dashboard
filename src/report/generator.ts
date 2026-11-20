@@ -866,7 +866,7 @@ function pageTopInnovation(ctx: PageContext, company: ScoredCompany, nctx: Narra
   drawTopRef(ctx, 'TOP 100', nctx.benchmark?.m3Mean ?? null, 220, 380);
 
   drawHintBox(ctx,
-    'Hinweis: Das Modul TOP-Innovation wird derzeit auf Basis der Wirkungsstufe (STR_21) vorläufig bewertet. Die finale Rubrik ist noch nicht festgelegt; der Wert kann sich daher noch ändern.',
+    'Hinweis: Das Modul TOP-Innovation (M3) wird durch die KI-Jury-Auswertung der „Wirkung der Innovation" befüllt (Innovationsscore 1–5, multipliziert mit 20, Skala 0–100). Vor Abschluss der KI-Auswertung bleibt dieser Wert leer.',
     720
   );
   drawFooter(ctx, 22, 'Innovationsanalyse', footerRight(name));

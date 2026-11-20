@@ -175,9 +175,9 @@ export default function ConfigView({ config, onConfigChange, scoringResult = nul
               <td><span className={STATUS_CLASS[KANN_FELD.meta.status] ?? ''}>{paramStatusLabel(KANN_FELD.meta.status)}</span></td>
             </tr>
             <tr>
-              <td>M3-Rubrik (STR_21)</td>
-              <td>vorläufig: direkte Rekodierung 5=100 … 1=0</td>
-              <td><span className={STATUS_CLASS['offen']}>noch festzulegen</span></td>
+              <td>M3-Rubrik (KI-Innovationsscore)</td>
+              <td>KI-Jury „Wirkung der Innovation": Score 1–5 ×20 → 0–100</td>
+              <td><span className={STATUS_CLASS['umgesetzt']}>umgesetzt</span></td>
             </tr>
             <tr>
               <td>Robustheitsschwellen</td>
@@ -212,7 +212,7 @@ export default function ConfigView({ config, onConfigChange, scoringResult = nul
             </tr>
             <tr>
               <td className="small">M3</td>
-              <td>STR_21-Rekodierung, vorläufig, Rubrik offen</td>
+              <td>KI-Innovationsscore (LLM-Jury, ×20 → 0–100); leer vor KI-Auswertung</td>
             </tr>
             <tr>
               <td className="small">Rangbildung</td>

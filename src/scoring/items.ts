@@ -192,13 +192,14 @@ export const M2_VARIABLES: M2Variable[] = [
 ];
 
 // ---------------------------------------------------------------------------
-// M3 (§6): Score-Basis STR_21, Kontext STR_17–22
+// M3: KI-Innovationsscore (LLM-Jury „Wirkung der Innovation", ×20 → 0–100),
+// Kontext STR_17–22. STR_21 dient der LLM-Plausibilitätsprüfung als Selbst-Rating.
 // ---------------------------------------------------------------------------
 
 export const M3_SCORE_BASIS = 'STR_21';
 export const M3_CONTEXT_VARS = ['STR_17', 'STR_18', 'STR_19_SO', 'STR_20', 'STR_22'] as const;
 
-/** Rekodierung STR_21 (5 Wirkungsstufen, §6). */
+/** Rekodierung STR_21 (5 Wirkungsstufen) — Selbst-Rating für die LLM-Plausibilitätsprüfung. */
 export const STR_21_RECODE: Record<string, number> = {
   '5': 100, // sehr stark
   '4': 75,  // stark

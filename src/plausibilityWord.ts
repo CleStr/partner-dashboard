@@ -306,7 +306,7 @@ export async function exportPlausibilityWord(
     });
     children.push(
       new Paragraph({
-        text: 'Das Endergebnis ist das Produkt aus Innovationsscore und Zukunftsagenda-Score: Innovationsscore × Zukunftsagenda-Score = 1–25.',
+        text: 'Die Zukunftsagenda fließt nicht in die Gesamtbewertung ein. Sie dient ausschließlich der Sonderpreisvergabe: Je Feld der Zukunftsagenda werden das innovationsstärkste Unternehmen sowie der stärkste einzelne Innovationsbeitrag (höchster Zukunftsagenda-Score) ausgezeichnet.',
       }),
       new Paragraph({
         heading: HeadingLevel.HEADING_1,
@@ -318,15 +318,15 @@ export async function exportPlausibilityWord(
     const nEval = evaluated.length;
     if (nEval > 0) {
       const avgFuture = evaluated.reduce((s, c) => s + (c.future_agenda_score ?? 0), 0) / nEval;
-      const avgFinal = evaluated.reduce((s, c) => s + (c.final_score ?? 0), 0) / nEval;
-      const maxFinal = Math.max(...evaluated.map((c) => c.final_score ?? 0));
+      const avgInn = evaluated.reduce((s, c) => s + (c.innovation_score ?? 0), 0) / nEval;
+      const maxInn = Math.max(...evaluated.map((c) => c.innovation_score ?? 0));
       children.push(
         twoColTable([
           ['Fälle gesamt', String(cases.length)],
           ['bewertet', String(nEval)],
           ['Ø Zukunftsagenda-Score', avgFuture.toFixed(2)],
-          ['Ø Endergebnis', avgFinal.toFixed(2)],
-          ['Max. Endergebnis', String(maxFinal)],
+          ['Ø Innovationsscore', avgInn.toFixed(2)],
+          ['Max. Innovationsscore', String(maxInn)],
         ]),
       );
     } else {
@@ -356,11 +356,6 @@ export async function exportPlausibilityWord(
         faScore !== null && faScore !== undefined
           ? `${faScore}  ${FUTURE_AGENDA_SCORE_LABELS[faScore] ?? ''}`
           : '–';
-      const final = c.final_score;
-      const finalText =
-        final !== null && final !== undefined
-          ? `${final}  (${c.innovation_score ?? '?'} × ${faScore ?? '?'})`
-          : '–';
       return [
         c.fall_id,
         c.company,
@@ -368,7 +363,6 @@ export async function exportPlausibilityWord(
         levelText(c.suggested_level, STR21_LEVEL_LABELS[c.suggested_level ?? -1] ?? ''),
         primary,
         faText,
-        finalText,
         c.future_agenda_reason || '–',
       ];
     });
@@ -381,7 +375,6 @@ export async function exportPlausibilityWord(
           'Wirkungs-\nscore',
           'Primäre\nAgenda',
           'Zukunfts-\nagenda-Score',
-          'Endergebnis\n(Wirkung × Zukunft)',
           'Begründung',
         ],
         zukunftRows,

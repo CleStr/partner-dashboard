@@ -6,12 +6,10 @@
 import {
   GESTALTUNGSFELDER,
   M1_ITEMS,
-  M3_SCORE_BASIS,
   M3_CONTEXT_VARS,
   CONTEXT_VARS,
   KANN_VARS,
   TEST_DATASET_PATTERNS,
-  STR_21_RECODE,
   m1ItemsByGf,
   type Gestaltungsfeld,
 } from './items';
@@ -47,12 +45,6 @@ export interface Logbook {
 
 function pct(n: number): string {
   return `${Math.round(n * 100)} %`;
-}
-
-function recodeTable(rec: Record<string, number>): string[][] {
-  return Object.entries(rec)
-    .sort((a, b) => Number(b[0]) - Number(a[0]))
-    .map(([k, v]) => [`Antwortcode ${k}`, `${v}`]);
 }
 
 /** Erzeugt das Algorithmus-Logbuch aus der aktuellen Konfiguration. */
@@ -136,15 +128,26 @@ export function buildLogbook(config: ScoringConfig, result: ScoringResult | null
 
   sections.push({
     id: 'm3-variablen',
-    title: '5. Modul 3 — verwendete Variablen (provisorisch)',
+    title: '5. Modul 3 — KI-bewerteter Innovationsscore (LLM-Jury)',
     paragraphs: [
-      `Modul 3 basiert auf einer einzigen Score-Variable: ${M3_SCORE_BASIS} („sichtbar gewordene Wirkung der Top-Innovation", 5 Wirkungsstufen). Der Score ist ausdrücklich provisorisch.`,
+      'Modul 3 basiert auf der KI-Jury-Auswertung der „Wirkung der Innovation" (Reiter Gesamtergebnis): Das LLM bewertet je Fall die beschriebene Top-Innovation auf einer 5-stufigen Skala (1 = schwach … 5 = herausragend). Der Modul-3-Score ist der auf 0–100 skalierte KI-Innovationsscore (Score × 20).',
+      'Vor Auslösung der KI-Auswertung bleibt Modul 3 bewusst leer (kein Provisorium): Der Gesamtindex wird dann über die implizite Gewichts-Umverteilung allein aus Modul 1 und 2 gebildet. Nach Abschluss der KI-Auswertung wird Modul 3 automatisch befüllt und das Gesamt-Ranking neu berechnet.',
       `Kontextvariablen (nicht im Score, nur für Berichte/Jury): ${M3_CONTEXT_VARS.join(', ')}.`,
     ],
     table: {
-      head: ['Antwort STR_21', 'Rekodierter Wert (0–100)'],
-      rows: recodeTable(STR_21_RECODE),
+      head: ['KI-Innovationsscore (1–5)', 'Modul-3-Score (0–100)'],
+      rows: [
+        ['1', '20'],
+        ['2', '40'],
+        ['3', '60'],
+        ['4', '80'],
+        ['5', '100'],
+      ],
     },
+    bullets: [
+      'Die Skalierung ist linear (× 20), damit Modul 3 auf derselben 0–100-Basis wie Modul 1 und 2 liegt.',
+      'Fälle ohne KI-Bewertung (z. B. abgebrochener LLM-Lauf) behalten einen leeren Modul-3-Score; ihr Gesamtindex beruht weiterhin auf Modul 1+2.',
+    ],
   });
 
   // --- 4. Rekodierungsregeln --------------------------------------------------
@@ -203,7 +206,8 @@ export function buildLogbook(config: ScoringConfig, result: ScoringResult | null
     title: '9. Gesamtindex und Rangbildung',
     paragraphs: [
       `Aktives Gesamtmodell: ${model.label} (M1 ${pct(model.weights.m1)} / M2 ${pct(model.weights.m2)} / M3 ${pct(model.weights.m3)}).`,
-      'Gesamtindex = gewichtetes Mittel aus Modul 1, 2 und 3. Modul 1 (Score A) ist der Anker: Ohne Modul-1-Score wird KEIN Gesamtindex berechnet. Fehlen Modul 2 oder 3, wird deren Gewicht auf die vorhandenen Module umverteilt.',
+      'Gesamtindex = gewichtetes Mittel aus Modul 1, 2 und 3. Modul 1 (Score A) ist der Anker: Ohne Modul-1-Score wird KEIN Gesamtindex berechnet. Fehlen Modul 2 oder 3, wird deren Gewicht auf die vorhandenen Module umverteilt (Summe der genutzten Gewichte = 1).',
+      'Modul 3 ist erst nach der KI-Auswertung befüllt: Vor dem LLM-Lauf wird der Gesamtindex allein aus Modul 1+2 gebildet (Umverteilung ÷ 0,9 bzw. ÷ 0,85 je Modell); danach fließt der KI-Innovationsscore (×20) ein und das Ranking wird automatisch neu berechnet.',
       'Ränge werden ausschließlich innerhalb der Größenklasse vergeben (getrennte Wettbewerbe A/B/C), sortiert nach Gesamtindex (absteigend).',
     ],
     table: {
@@ -281,9 +285,27 @@ export function buildLogbook(config: ScoringConfig, result: ScoringResult | null
         ['completeness_threshold', pct(config.completenessThreshold), MINIMUM_REQUIREMENTS.completenessMeta.status, MINIMUM_REQUIREMENTS.completenessMeta.note],
         ['kann_feld_bonus_cutoff', config.kannFeldCutoff === null ? 'offen' : String(config.kannFeldCutoff), KANN_FELD.meta.status, KANN_FELD.meta.note],
         ['robustheitsschwellen', `robust ≤ ${config.robustness.robustMaxPlaces}, beobachten ≤ ${config.robustness.watchMaxPlaces}`, config.robustness.meta.status, config.robustness.meta.note],
-        ['M3-Score-Basis', `${M3_SCORE_BASIS} (provisorisch)`, 'arbeitsvorschlag', 'Ein-Item-Basis; endgültige M3-Konzeption offen.'],
+        ['M3-Score-Basis', 'KI-Innovationsscore (LLM-Jury, ×20 → 0–100)', 'umgesetzt', 'Modul 3 wird aus der KI-Bewertung der „Wirkung der Innovation" befüllt; vor dem LLM-Lauf bleibt es leer (Gewichts-Umverteilung über M1+M2).'],
       ],
     },
+  });
+
+  // --- 9b. Sonderpreisvergabe Zukunftsagenda -----------------------------------
+  sections.push({
+    id: 'sonderpreise',
+    title: '13b. Sonderpreisvergabe — Zukunftsagenda',
+    paragraphs: [
+      'Die Zukunftsagenda fließt NICHT in die Gesamtbewertung ein (final_score = KI-Innovationsscore). Stattdessen stiftet sie zwei Sonderpreise je Feld der sieben TOP100-Zukunftsagenden:',
+      '(A) Innovationsstärkstes Unternehmen im Feld: höchster KI-Innovationsscore (1–5) unter allen bewerteten Unternehmen, deren PRIMÄRE Zukunftsagenda dieses Feld ist.',
+      '(B) Stärkster einzelner Innovationsbeitrag im Feld: höchster Zukunftsagenda-Score (1–5) — d. h. der belegbar stärkste Beitrag der Innovation zu genau diesem Thema.',
+    ],
+    bullets: [
+      'Datenbasis: KI-Jury-Auswertung (Reiter Gesamtergebnis); nur Fälle mit abgeschlossener KI-Bewertung (Innovationsscore ≠ null) und zugeordneter primärer Zukunftsagenda.',
+      'Zuordnung: Die KI-Jury ordnet jeden Fall einer primären Agenda (1–7) und optional bis zu zwei sekundären Agenden zu. Für die Sonderpreise zählt ausschließlich die primäre Agenda.',
+      'Ausgabe: Gesamtmatrix (7 Felder × Gewinner A/B + Fallzahl) sowie je Feld eine Top-5-Tabelle für Preis A (nach Innovationsscore) und Preis B (nach Zukunftsagenda-Score) — siehe Reiter Gesamtergebnis, Abschnitt „Sonderpreise Zukunftsagenda".',
+      'Sortierung bei Gleichstand (Preis A): Innovationsscore absteigend, dann Zukunftsagenda-Score absteigend, dann Firmenname aufsteigend. (Preis B): Zukunftsagenda-Score absteigend, dann Innovationsscore absteigend, dann Firmenname aufsteigend.',
+      'Die sieben Felder: 1 Klimaneutralität und Klimaanpassung · 2 Kreislaufwirtschaft und Ressourcensicherung · 3 Gesundheit und Lebensqualität · 4 Zukunftsfähige Arbeit und Fachkräftesicherung · 5 Digitale Souveränität, Sicherheit und verantwortungsvolle KI · 6 Resiliente Versorgung und Infrastrukturen · 7 Teilhabe und gesellschaftlicher Zusammenhalt.',
+    ],
   });
 
   // --- 10. Änderungsprotokoll ---------------------------------------------------
@@ -318,7 +340,7 @@ export function buildLogbook(config: ScoringConfig, result: ScoringResult | null
       title: '15. Konkrete Auswertung (aktuell geladener Datensatz)',
       paragraphs: [
         `Berechnet am ${new Date(result.computedAt).toLocaleString('de-DE')} mit Konfigurationsversion ${result.config.version}.`,
-        `${n} Firmen ingesamt, davon ${nRanked} in der Bewertung (Rangbasis). Modul-1-Score (Anker): ${nM1} Firmen. Modul-2-Score: ${nM2}. Modul-3-Score (provisorisch): ${nM3}. Gesamtindex (${model.label}): ${nTotal} Firmen.`,
+        `${n} Firmen ingesamt, davon ${nRanked} in der Bewertung (Rangbasis). Modul-1-Score (Anker): ${nM1} Firmen. Modul-2-Score: ${nM2}. Modul-3-Score (KI-Innovationsscore): ${nM3}. Gesamtindex (${model.label}): ${nTotal} Firmen.`,
         `${nFindings} offene Plausibilitätsbefunde (Review-Hinweise, kein Ausschluss).`,
       ],
     });

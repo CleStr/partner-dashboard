@@ -75,14 +75,6 @@ function agendaBadgeClass(score: number | null): string {
   return 'none';
 }
 
-function finalScoreBadgeClass(score: number | null): string {
-  if (score === null || score === undefined) return 'none';
-  if (score >= 20) return 'ja';
-  if (score >= 12) return 'vielleicht';
-  if (score >= 6) return 'nein';
-  return 'none';
-}
-
 function innovationScoreBadgeClass(score: number | null): string {
   if (score === null || score === undefined) return 'none';
   if (score >= 4) return 'ja';
@@ -384,28 +376,6 @@ export default function ZukunftView({ store, overallResult }: Props) {
     return <span className="muted">noch nicht bewertet</span>;
   };
 
-  const finalCell = (c: ZukunftCase) => {
-    const evaluated = isEvaluated(c);
-    if (evaluated && c.final_score !== null && c.final_score !== undefined) {
-      return (
-        <>
-          <span
-            className={`verdict-badge ${finalScoreBadgeClass(c.final_score)}`}
-            style={{ fontSize: '1.1em', fontWeight: 700 }}
-          >
-            {c.final_score}
-          </span>
-          <br />
-          <small className="muted">
-            {c.innovation_score || '?'} × {c.future_agenda_score || '?'}
-          </small>
-        </>
-      );
-    }
-    if (evaluated) return <span className="muted">–</span>;
-    return <span className="muted">noch nicht bewertet</span>;
-  };
-
   const reasonCell = (c: ZukunftCase) => {
     const evaluated = isEvaluated(c);
     if (evaluated && c.future_agenda_reason) {
@@ -498,8 +468,10 @@ export default function ZukunftView({ store, overallResult }: Props) {
           <em>tatsächlichen</em> Beitrag – nicht bloße Erwähnungen oder Behauptungen.
         </p>
         <p>
-          Das <strong>Endergebnis</strong> ist das Produkt aus Innovationsscore und Zukunftsagenda-Score:{' '}
-          <code>Innovationsscore × Zukunftsagenda = 1–25</code>.
+          Die Zukunftsagenda fließt <strong>nicht</strong> in die Gesamtbewertung ein. Sie dient
+          ausschließlich der <em>Sonderpreisvergabe</em>: je Feld der Zukunftsagenda wird das
+          innovationsstärkste Unternehmen sowie der stärkste einzelne Innovationsbeitrag
+          ermittelt (siehe Reiter <em>Gesamtergebnis</em>).
         </p>
         <details className="plausibility-explanation">
           <summary>Die sieben TOP100-Zukunftsagenden</summary>
@@ -577,11 +549,11 @@ export default function ZukunftView({ store, overallResult }: Props) {
         </div>
         <div className="plausibility-stat">
           <div className="stat-num">{avgFinal}</div>
-          <div className="stat-label">Ø Endergebnis</div>
+          <div className="stat-label">Ø Innovationsscore</div>
         </div>
         <div className="plausibility-stat">
           <div className="stat-num">{maxFinal}</div>
-          <div className="stat-label">Max. Endergebnis</div>
+          <div className="stat-label">Max. Innovationsscore</div>
         </div>
         <div className="plausibility-stat">
           <div className="stat-label" style={{ marginTop: 4 }}>
@@ -622,10 +594,6 @@ export default function ZukunftView({ store, overallResult }: Props) {
                 <small>1–5</small>
               </th>
               <th>
-                Endergebnis<br />
-                <small>Innovation × Zukunft</small>
-              </th>
-              <th>
                 Begründung<br />
                 <small>Zukunftsagenda</small>
               </th>
@@ -634,7 +602,7 @@ export default function ZukunftView({ store, overallResult }: Props) {
           <tbody>
             {filtered.length === 0 ? (
               <tr>
-                <td colSpan={8} style={{ textAlign: 'center', padding: '2rem', color: 'var(--muted)' }}>
+                <td colSpan={7} style={{ textAlign: 'center', padding: '2rem', color: 'var(--muted)' }}>
                   Keine Fälle für den aktuellen Filter.
                 </td>
               </tr>
@@ -647,7 +615,6 @@ export default function ZukunftView({ store, overallResult }: Props) {
                   <td>{wirkungCell(c)}</td>
                   <td>{agendaCell(c)}</td>
                   <td>{scoreCell(c)}</td>
-                  <td>{finalCell(c)}</td>
                   <td>{reasonCell(c)}</td>
                 </tr>
               ))
