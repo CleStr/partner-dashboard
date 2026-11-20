@@ -67,15 +67,15 @@ export default function DetailView({ entry, onBack }: Props) {
   );
 }
 
-const AXIS_LABEL = { color: 'rgba(255, 255, 255, 0.8)' };
-const AXIS_LINE = { lineStyle: { color: 'rgba(255, 255, 255, 0.25)' } };
-const SPLIT_LINE = { lineStyle: { color: 'rgba(255, 255, 255, 0.12)' } };
+const AXIS_LABEL = { color: 'rgba(26, 25, 25, 0.8)' };
+const AXIS_LINE = { lineStyle: { color: 'rgba(0, 0, 0, 0.25)' } };
+const SPLIT_LINE = { lineStyle: { color: 'rgba(0, 0, 0, 0.1)' } };
 const TOOLTIP_DARK = {
-  backgroundColor: '#101018',
-  borderColor: 'rgba(255, 255, 255, 0.12)',
-  textStyle: { color: '#ffffff' },
+  backgroundColor: '#ffffff',
+  borderColor: 'rgba(0, 0, 0, 0.12)',
+  textStyle: { color: '#1a1919' },
 };
-const GOLD = '#e2ad5b';
+const GOLD = '#b79052';
 
 function buildChartOption(entry: OverviewEntry): echarts.EChartsOption | null {
   const s = entry.stats;

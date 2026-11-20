@@ -182,11 +182,11 @@ export default function App() {
     <div className="app">
       <header className="topbar">
         <div className="topbar-brand">
-          <img src="top100-logo-dark.svg" alt="TOP 100" className="logo logo-top100" />
+          <img src="top100-logo-light.svg" alt="TOP 100" className="logo logo-top100" />
           <div className="topbar-title">
             <h1>TOP 100 – Partner-Auswertung</h1>
           </div>
-          <img src="iao-dark.svg" alt="Fraunhofer IAO" className="logo logo-iao" />
+          <img src="iao-light.svg" alt="Fraunhofer IAO" className="logo logo-iao" />
         </div>
         <div className="topbar-actions">
           <span className="badge ram">RAM-only</span>
@@ -347,8 +347,8 @@ function LoginScreen({ onSubmit, busy, error }: {
     <div className="login-wrap">
       <div className="login-card">
         <div className="login-logos">
-          <img src="top100-logo-dark.svg" alt="TOP 100" className="logo logo-top100" />
-          <img src="iao-dark.svg" alt="Fraunhofer IAO" className="logo logo-iao" />
+          <img src="top100-logo-light.svg" alt="TOP 100" className="logo logo-top100" />
+          <img src="iao-light.svg" alt="Fraunhofer IAO" className="logo logo-iao" />
         </div>
         <h1>TOP 100 – Partner-Auswertung</h1>
         <p className="notice">
@@ -395,8 +395,8 @@ function UploadScreen({ onFiles, busy, error }: {
   return (
     <div className="upload-wrap">
       <div className="upload-head">
-        <img src="top100-logo-dark.svg" alt="TOP 100" className="logo logo-top100" />
-        <img src="iao-dark.svg" alt="Fraunhofer IAO" className="logo logo-iao" />
+        <img src="top100-logo-light.svg" alt="TOP 100" className="logo logo-top100" />
+        <img src="iao-light.svg" alt="Fraunhofer IAO" className="logo logo-iao" />
       </div>
       <div
         className={`dropzone ${drag ? 'drag' : ''}`}

@@ -112,15 +112,15 @@ export default function CompanyDetailView({ company, result, benchmarks, onBack 
       tooltip: { trigger: 'item' },
       legend: {
         bottom: 0,
-        textStyle: { color: 'rgba(255,255,255,0.85)' },
+        textStyle: { color: 'rgba(26,25,25,0.85)' },
         data: ['Ihr Profil', 'Ø Klasse'],
       },
       radar: {
         indicator: gfLabels.map((name) => ({ name, max: 100 })),
-        splitArea: { areaStyle: { color: ['rgba(255,255,255,0.02)', 'rgba(255,255,255,0.04)'] } },
-        axisLine: { lineStyle: { color: 'rgba(255,255,255,0.12)' } },
-        splitLine: { lineStyle: { color: 'rgba(255,255,255,0.12)' } },
-        axisName: { color: 'rgba(255,255,255,0.7)', fontSize: 10 },
+        splitArea: { areaStyle: { color: ['rgba(0,0,0,0.02)', 'rgba(0,0,0,0.04)'] } },
+        axisLine: { lineStyle: { color: 'rgba(0,0,0,0.12)' } },
+        splitLine: { lineStyle: { color: 'rgba(0,0,0,0.12)' } },
+        axisName: { color: 'rgba(26,25,25,0.7)', fontSize: 10 },
       },
       series: [
         {
@@ -129,16 +129,16 @@ export default function CompanyDetailView({ company, result, benchmarks, onBack 
             {
               value: own,
               name: 'Ihr Profil',
-              itemStyle: { color: '#e2ad5b' },
-              areaStyle: { color: 'rgba(226,173,91,0.18)' },
-              lineStyle: { color: '#e2ad5b' },
+              itemStyle: { color: '#b79052' },
+              areaStyle: { color: 'rgba(183,144,82,0.18)' },
+              lineStyle: { color: '#b79052' },
             },
             {
               value: classAvg,
               name: 'Ø Klasse',
-              itemStyle: { color: 'rgba(255,255,255,0.5)' },
-              areaStyle: { color: 'rgba(255,255,255,0.06)' },
-              lineStyle: { color: 'rgba(255,255,255,0.5)', type: 'dashed' },
+              itemStyle: { color: 'rgba(26,25,25,0.45)' },
+              areaStyle: { color: 'rgba(26,25,25,0.05)' },
+              lineStyle: { color: 'rgba(26,25,25,0.45)', type: 'dashed' },
             },
           ],
         },
