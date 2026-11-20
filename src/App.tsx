@@ -347,8 +347,8 @@ function LoginScreen({ onSubmit, busy, error }: {
     <div className="login-wrap">
       <div className="login-card">
         <div className="login-logos">
-          <img src="top100-logo-light.svg" alt="TOP 100" className="logo logo-top100" />
-          <img src="iao-light.svg" alt="Fraunhofer IAO" className="logo logo-iao" />
+          <img src="top100-logo-dark.svg" alt="TOP 100" className="logo logo-top100" />
+          <img src="iao-dark.svg" alt="Fraunhofer IAO" className="logo logo-iao" />
         </div>
         <h1>TOP 100 – Partner-Auswertung</h1>
         <p className="notice">
