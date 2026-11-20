@@ -47,6 +47,19 @@ function pct(n: number): string {
   return `${Math.round(n * 100)} %`;
 }
 
+/** Laienverständliche Begründung je M2-Indikator (Logbuch-Abschnitt 4). */
+const M2_RATIONALE: Record<string, string> = {
+  WIR_01: 'Stärkstes Innovationssignal: Umsatz mit echten Marktneuheiten; wird zudem zuverlässig berichtet — daher das höchste Gewicht.',
+  WIR_02: 'Bestätigt Marktneuheiten auch im Gewinn (EBIT); Gewinnanteile schwanken stärker als Umsatzanteile — daher etwas geringer.',
+  WIR_03: 'Verbesserungen bestehender Produkte sind weniger tiefgreifend als Marktneuheiten — geringeres Gewicht.',
+  WIR_04: 'Gewinnwirksame Verbesserungen; wie in jedem Paar etwas geringer als der zugehörige Umsatzanteil.',
+  WIR_05: 'Sortimentsneuheiten sind am Markt bereits bekannt — schwächeres Innovationssignal.',
+  WIR_06: 'Gewinnwirksame Sortimentsneuheiten — geringstes Gewicht unter den direkt bewerteten Kennzahlen.',
+  WIR_07: 'Invers: Ein hoher Anteil unveränderter Produkte schwächt den Score ab; dient der Absicherung, ist selbst aber kein Innovationszeichen.',
+  WIR_08: 'Invers wie WIR_07, bezogen auf den Gewinnanteil.',
+  PATENTE: 'Aussagekraft stark branchenabhängig (manche Branchen patentieren kaum); Ø 2023–2025 glättet Einzeljahre — daher kleines Gewicht.',
+};
+
 /** Erzeugt das Algorithmus-Logbuch aus der aktuellen Konfiguration. */
 export function buildLogbook(config: ScoringConfig, result: ScoringResult | null): Logbook {
   const model = activeWeightModel(config);
@@ -56,10 +69,12 @@ export function buildLogbook(config: ScoringConfig, result: ScoringResult | null
   // --- 1. Zweck und Datenbasis ---------------------------------------------
   sections.push({
     id: 'zweck',
-    title: '1. Zweck dieses Logbuchs',
+    title: '1. Zweck dieses Logbuchs und Lesehilfe',
     paragraphs: [
       'Dieses Logbuch dokumentiert vollständig und prüfbar, welche Variablen in die Berechnung der Modul-Scores und des Gesamtindex eingeflossen sind, wie sie rekodiert und aggregiert wurden, welche Variablen nicht verwendet wurden und welche Regelungen dabei gegolten haben.',
       'Ziel: Kolleginnen und Kollegen können nachvollziehen, ob die Berechnung in ihrem Sinne passiert, und erkennen, welche Parameter noch fachlich festzulegen oder anzupassen sind (Status „offen" oder „arbeitsvorschlag").',
+      'Das Wichtigste für Leserinnen und Leser ohne Vorkenntnisse: Das Dashboard bewertet Unternehmen anhand der Partner-Befragung in drei Bausteinen („Modulen"). Modul 1 misst die Innovationskultur mit 66 standardisierten Fragen. Modul 2 misst den wirtschaftlich fassbaren Innovationserfolg mit neun Kennzahlen (z. B. Umsatzanteile aus neuen Produkten). Modul 3 bewertet die beschriebene Top-Innovation jedes Unternehmens per KI auf einer Notenskala. Jedes Modul liefert einen Wert von 0 bis 100; daraus wird ein gewichteter Gesamtindex und daraus die Rangfolge berechnet. Bewertet wird getrennt nach drei Größenklassen (A: bis 50, B: 51–200, C: mehr als 200 Mitarbeitende), damit kleine und große Unternehmen nicht direkt gegeneinander antreten.',
+      'Die Abschnitte folgen dem Weg der Daten: Import und Bereinigung (2), verwendete Variablen je Modul (3–5), Umrechnung der Antworten (6), Bildung der Modul-Scores (7–8), Gesamtindex und Rangfolge (9), bewusst nicht verwendete Variablen (10), Qualitätskontrollen (11), Statuszuordnung und Robustheit (12), offene Entscheidungen (13), Sonderpreise (13b), Änderungshistorie (14) und — falls eine Auswertung geladen ist — die konkreten Zahlen (15). Fachbegriffe werden bei ihrem ersten Auftreten erklärt.',
     ],
   });
 
@@ -68,7 +83,8 @@ export function buildLogbook(config: ScoringConfig, result: ScoringResult | null
     id: 'datenbasis',
     title: '2. Datenbasis',
     paragraphs: [
-      'Datengrundlage sind die LimeSurvey-Exporte der Partner-Befragung. Es können mehrere CSV-Dateien gleichzeitig hochgeladen werden (alte und neue Fragebogenversion); sie werden per „UNION ALL BY NAME" zusammengeführt. Spalten, die nur in einer Version existieren, sind in der anderen NULL. Beide Formate werden über das Variablen-Mapping (normalizeKey + Substring-Fallbacks) auf dieselben new_name-Schlüssel abgebildet, sodass die Berechnung nach dem Zusammenführen unverändert funktioniert.',
+      'Einfach gesagt: Alle hochgeladenen CSV-Dateien werden zu einer gemeinsamen Tabelle verbunden; mehrfach vorhandene Firmen werden erkannt und nach den unten beschriebenen Regeln zu einem Datensatz zusammengeführt.',
+      'Datengrundlage sind die Exportdateien (CSV) der Partner-Befragung aus dem Umfrage-Tool LimeSurvey. Es können mehrere CSV-Dateien gleichzeitig hochgeladen werden — etwa alte und neue Fragebogenversion. Das Dashboard legt sie übereinander zu einer gemeinsamen Tabelle: Jede Datei liefert Zeilen (Unternehmen) und Spalten (Fragen); Spalten, die es nur in einer Version gibt, bleiben bei den Zeilen der anderen Version leer. Damit Fragen aus beiden Versionen trotz leicht unterschiedlicher Namen erkannt werden, werden die Spaltennamen bereinigt (z. B. Groß-/Kleinschreibung und Sonderzeichen vereinheitlicht) und über eine Zuordnungstabelle auf einheitliche interne Namen abgebildet. Die Berechnung arbeitet danach immer mit denselben Namen — unabhängig davon, aus welcher Version ein Wert stammt.',
       quality
         ? `Aktuelle Berechnung: ${quality.totalRows} Zeilen ingesamt, davon ${quality.testRows} Test-Datensätze, ${quality.duplicates} Dubletten, ${quality.incomplete} unvollständige und ${quality.complete} vollständige Fragebögen.`
         : 'Keine Berechnung geladen — dieses Logbuch beschreibt die Regelbasis (Konstanten), nicht eine konkrete Auswertung.',
@@ -97,8 +113,9 @@ export function buildLogbook(config: ScoringConfig, result: ScoringResult | null
     id: 'm1-variablen',
     title: '3. Modul 1 — verwendete Variablen (Gestaltungsfelder)',
     paragraphs: [
-      `Modul 1 umfasst ${M1_ITEMS.length} Items auf ${GESTALTUNGSFELDER.length} Gestaltungsfeldern. Alle Items sind score-relevant und gehen in den Modul-1-Score ein.`,
+      `Modul 1 umfasst ${M1_ITEMS.length} Items auf ${GESTALTUNGSFELDER.length} Gestaltungsfeldern. „Items" sind die einzelnen Fragen des Fragebogens; „Gestaltungsfelder" sind die acht Themenbereiche, in denen ein Unternehmen Innovation gestalten kann. Alle Items sind score-relevant, d. h. jede Antwort geht in den Modul-1-Score ein.`,
       'Skalentypen: likert5 (Standard: 5 = „in sehr hohem Maße" … 1 = „gar nicht"), likert5_entwicklung (Entwicklungsprozess: abweichende Rekodierung, s. Abschnitt 6), binary (Ja/Nein).',
+      'Die Tabelle zeigt je Gestaltungsfeld, wie viele Fragen dazugehören und unter welchen Variablennamen sie im Datensatz geführt werden.',
     ],
     table: {
       head: ['Gestaltungsfeld', 'Anzahl Items', 'Variablen (new_name)'],
@@ -110,18 +127,23 @@ export function buildLogbook(config: ScoringConfig, result: ScoringResult | null
     id: 'm2-variablen',
     title: '4. Modul 2 — verwendete Variablen (Wirkungsindikatoren)',
     paragraphs: [
-      'Modul 2 verwendet Prozentangaben zu Umsatz-/EBIT-Anteilen sowie Patentzahlen. Die Indikatoren werden je Größenklasse (A ≤ 50, B 51–200, C > 200 Mitarbeitende) in Perzentilränge umgerechnet (Midrank-Verfahren); fehlende Indikatoren werden ausgeschlossen, die Gewichte der verbleibenden Indikatoren werden normiert (coveredWeight).',
-      'Inverse Indikatoren (Anteil unveränderter Produkte): niedriger Rohwert = besserer Perzentilrang.',
-      'Patente: Durchschnitt der verfügbaren Jahreswerte 2023–2025 (WIR_14_2023, WIR_15_2024, WIR_16_2025); Fallback WIR_13 („A2"/„Nein" → 0 Patente).',
+      'Modul 2 misst den wirtschaftlich fassbaren Innovationserfolg mit neun Kennzahlen: Anteile von Umsatz und Gewinn (EBIT), die auf neue bzw. unveränderte Produkte entfallen, sowie die Zahl der Patente. Umsatz- und Gewinnanteile werden direkt in Prozent abgefragt; die Patentzahl ist der Durchschnitt der verfügbaren Jahreswerte 2023–2025 (WIR_14_2023, WIR_15_2024, WIR_16_2025); fehlen diese, dient die ältere Angabe WIR_13 als Ersatz („A2"/„Nein" → 0 Patente).',
+      'Warum diese Gewichte? Die Gewichte sind ein Arbeitsvorschlag aus der Projektspezifikation (§5) und fachlich noch nicht final bestätigt. Sie folgen einer klaren Logik in vier Schritten:',
+      'Schritt 1 — Innovationstiefe: Je tiefer die Innovation, desto höher das Gewicht. Echte Marktneuheiten (Produkte, die es am Markt so noch nicht gab) zählen zusammen 40 % (22 % Umsatz + 18 % EBIT). Innovative Verbesserungen bestehender Produkte folgen mit 27 % (15 % + 12 %). Sortimentsneuheiten — Produkte, die am Markt bereits bekannt sind, aber für das Unternehmen neu — erhalten 18 % (10 % + 8 %). Der Anteil unveränderter Produkte wird mit zusammen 10 % invers bewertet: Er kann den Score abschwächen, aber nicht steigern. Patente erhalten 5 %.',
+      'Schritt 2 — Umsatz vor Gewinn: Innerhalb jedes Paares wiegt der Umsatzanteil stets etwas höher als der zugehörige EBIT-Anteil (22/18, 15/12, 10/8). Grund: Umsatzanteile werden in Befragungen zuverlässiger berichtet als Gewinnanteile, die stärker schwanken.',
+      'Schritt 3 — Absicherung statt Belohnung: Die unveränderten Produkte (WIR_07/WIR_08) sind invers geschaltet: Ein niedriger Rohwert ergibt einen besseren Rang. Ein hoher Anteil schwächt den Score ab — ein niedriger Anteil bringt aber keinen Bonus. So wird verhindert, dass Unternehmen mit einem ohnehin stabilen Alt-Sortiment künstlich besser dastehen.',
+      'Schritt 4 — Patente klein gewichtet: Wie stark ein Unternehmen patentiert, ist branchenabhängig — ein Handwerksbetrieb patentiert kaum, ein Maschinenbauer viel. Damit keine Branche systematisch benachteiligt wird, erhalten Patente nur 5 %. Der Dreijahres-Durchschnitt glättet zudem Zufallsschwankungen einzelner Jahre.',
+      'Wie aus den Werten der Score entsteht: Rohwerte sind zwischen Branchen und Firmengrößen nicht direkt vergleichbar. Daher wird jede Kennzahl in einen Perzentilrang umgerechnet — vereinfacht die Frage: „Auf welchem Platz liegt das Unternehmen mit diesem Wert innerhalb seiner Größenklasse (A ≤ 50, B 51–200, C > 200 Mitarbeitende)?" Der beste Wert erhält 100, der schlechteste 0; bei Gleichstand teilen sich Firmen den mittleren Platz (Midrank-Verfahren). Der Modul-2-Score ist dann das gewichtete Mittel dieser Ränge.',
+      'Fehlt einer der neun Werte, wird er ausgeschlossen und die Gewichte der vorhandenen Werte werden anteilig hochgerechnet, sodass sie wieder in Summe 100 % ergeben (coveredWeight). Ein Unternehmen wird also nicht schlechter bewertet, nur weil es eine Kennzahl nicht angegeben hat.',
     ],
     table: {
-      head: ['Indikator', 'Variable(n)', 'Art', 'Richtung', 'Gewicht (aktiv)'],
+      head: ['Indikator', 'Variable(n)', 'Art', 'Richtung', 'Gewicht (aktiv)', 'Warum dieses Gewicht?'],
       rows: M2_INDICATORS.map((ind) => {
         const vars = ind.key === 'PATENTE'
           ? 'WIR_14_2023, WIR_15_2024, WIR_16_2025 (Ø), Fallback WIR_13'
           : ind.key;
         const kind = ind.key === 'PATENTE' ? 'Anzahl (Ø 2023–2025)' : 'Prozent (0–100)';
-        return [ind.label, vars, kind, ind.inverse ? 'invers' : 'direkt', pct(ind.weight)];
+        return [ind.label, vars, kind, ind.inverse ? 'invers' : 'direkt', pct(ind.weight), M2_RATIONALE[ind.key] ?? '—'];
       }),
     },
   });
@@ -180,22 +202,28 @@ export function buildLogbook(config: ScoringConfig, result: ScoringResult | null
   sections.push({
     id: 'aggregation-m1',
     title: '7. Aggregation Modul 1',
+    paragraphs: [
+      '„Aggregation" bedeutet schlicht: Aus vielen Einzelwerten wird schrittweise ein Wert gebildet. Bei Modul 1 geschieht das in zwei Stufen — erst werden die Antworten je Themenfeld gemittelt, dann die Themenfelder zum Score.',
+    ],
     bullets: [
-      'Je Gestaltungsfeld: Mittelwert der gültigen Items (n.r. ausgeschlossen, Nenner = Anzahl gültiger Items).',
-      `Score A (primär): Mittelwert der ${GESTALTUNGSFELDER.length} Gestaltungsfeld-Mittel — NUR wenn ALLE ${GESTALTUNGSFELDER.length} Gestaltungsfelder mindestens ein gültiges Item haben (Anker-Regel). Fehlt ein GF, ist Score A null.`,
-      'Score B (explorativ): Mittelwert über alle gültigen Items (unabhängig von GF-Abdeckung).',
-      'Score C (explorativ): Varianz, Schiefe, Item-Rest-Korrelationen, Cronbachs Alpha je GF — dient der Methodenprüfung, nicht dem Ranking.',
+      'Je Gestaltungsfeld: Mittelwert der gültigen Items (n.r. ausgeschlossen, Nenner = Anzahl gültiger Items). Einfach gesagt: Der Score eines Themenfelds ist der Durchschnitt der dort beantworteten Fragen.',
+      `Score A (primär): Mittelwert der ${GESTALTUNGSFELDER.length} Gestaltungsfeld-Mittel — NUR wenn ALLE ${GESTALTUNGSFELDER.length} Gestaltungsfelder mindestens ein gültiges Item haben (Anker-Regel). Fehlt ein GF, ist Score A null. Grund: Ein Innovationskultur-Score, bei dem ein ganzes Themenfeld fehlt, wäre ein unvollständiges Gesamtbild — deshalb wird er gar nicht erst berechnet.`,
+      'Score B (explorativ): Mittelwert über alle gültigen Items (unabhängig von GF-Abdeckung) — nur zum Vergleich, nicht für das Ranking.',
+      'Score C (explorativ): statistische Kennzahlen je Gestaltungsfeld — wie stark die Antworten streuen (Varianz), ob sie einseitig verteilt sind (Schiefe), wie stark jede einzelne Frage mit den übrigen Fragen des Feldes zusammenhängt (Item-Rest-Korrelation) und ob die Fragen eines Feldes insgesamt ein konsistentes Thema messen (Cronbachs Alpha, eine gängige Prüfgröße für Fragebögen). Diese Werte dienen ausschließlich der Methodenprüfung („Messen unsere Fragen zuverlässig?"), nicht dem Ranking.',
     ],
   });
 
   sections.push({
     id: 'aggregation-m2',
     title: '8. Aggregation Modul 2',
+    paragraphs: [
+      'Modul 2 vergleicht nicht absolute Werte, sondern Platzierungen: Jede Kennzahl wird innerhalb der eigenen Größenklasse in einen Perzentilrang übersetzt (0–100; ausführliche Erklärung s. Abschnitt 4). Das funktioniert wie ein Turnier pro Größenklasse: Ein kleinerer Betrieb mit 30 % Umsatzanteil aus Marktneuheiten kann in seiner Klasse vorn liegen, während ein Großunternehmen mit denselben 30 % in seiner Klasse im Mittelfeld bleibt.',
+    ],
     bullets: [
-      'Je Größenklasse werden für jeden der 9 Indikatoren Perzentilränge (Midrank) berechnet; der beste Wert erhält den höchsten Rang.',
-      'Modul-2-Score = gewichtetes Mittel der Perzentilränge (Gewichte s. Abschnitt 4).',
-      'Fehlende Indikatoren werden ausgeschlossen; die Gewichte der vorhandenen Indikatoren werden auf Summe 1 normiert (coveredWeight).',
-      'Firmen ohne Größenklasse (Mitarbeitendenzahl fehlt/ungültig) erhalten keinen Modul-2-Score.',
+      'Je Größenklasse werden für jeden der 9 Indikatoren Perzentilränge berechnet; der beste Wert erhält den höchsten Rang. Bei Gleichstand teilen sich Unternehmen den mittleren Platz (Midrank-Verfahren) — niemand wird durch zufällige Reihenfolge bevorzugt.',
+      'Modul-2-Score = gewichtetes Mittel der Perzentilränge. Beispiel: Liegt ein Unternehmen beim Umsatzanteil Marktneuheiten auf Rang 80 (Gewicht 22 %) und bei allen übrigen Kennzahlen auf Rang 50, liegt der Score näher an 50 als an 80 — die Gewichte bestimmen, wie stark jede Kennzahl zieht (Gewichte und ihre Begründung s. Abschnitt 4).',
+      'Fehlende Indikatoren werden ausgeschlossen; die Gewichte der vorhandenen Indikatoren werden anteilig hochgerechnet, bis sie wieder 100 % ergeben (coveredWeight). Beispiel: Fehlt der EBIT-Anteil Marktneuheiten, verteilt sich sein Gewicht auf die übrigen Kennzahlen — das Unternehmen wird für die fehlende Angabe nicht bestraft.',
+      'Firmen ohne Größenklasse (Mitarbeitendenzahl fehlt/ungültig) erhalten keinen Modul-2-Score — es gäbe keine faire Vergleichsgruppe.',
       'Nur Anzeige, ohne Score-Einfluss: Das M2-Radar im PDF fasst die 9 Indikatoren zu 5 Kategorien zusammen (Marktneuheiten: WIR_01+WIR_02 · Innovative Verbesserungen: WIR_03+WIR_04 · Sortimentsneuheiten: WIR_05+WIR_06 · Unveränderte Produkte: WIR_07+WIR_08 · Patente: PATENTE). Kategorie-Wert = gewichteter Mittelwert der Indikator-Perzentile je Kategorie (Gewichte normiert auf die Kategorie-Summe).',
       'Nur Anzeige, ohne Score-Einfluss: Benchmarks (Ø Gesamtindex der Klasse als TOP-100-Proxy, Ø der 10 besten Firmen der Klasse als TOP-10-Ø je Modul) werden ausschließlich innerhalb der Größenklasse aus der bewerteten Menge berechnet und dienen im PDF/Bericht nur als Vergleichsgröße.',
     ],
@@ -206,8 +234,8 @@ export function buildLogbook(config: ScoringConfig, result: ScoringResult | null
     title: '9. Gesamtindex und Rangbildung',
     paragraphs: [
       `Aktives Gesamtmodell: ${model.label} (M1 ${pct(model.weights.m1)} / M2 ${pct(model.weights.m2)} / M3 ${pct(model.weights.m3)}).`,
-      'Gesamtindex = gewichtetes Mittel aus Modul 1, 2 und 3. Modul 1 (Score A) ist der Anker: Ohne Modul-1-Score wird KEIN Gesamtindex berechnet. Fehlen Modul 2 oder 3, wird deren Gewicht auf die vorhandenen Module umverteilt (Summe der genutzten Gewichte = 1).',
-      'Modul 3 ist erst nach der KI-Auswertung befüllt: Vor dem LLM-Lauf wird der Gesamtindex allein aus Modul 1+2 gebildet (Umverteilung ÷ 0,9 bzw. ÷ 0,85 je Modell); danach fließt der KI-Innovationsscore (×20) ein und das Ranking wird automatisch neu berechnet.',
+      'Gesamtindex = gewichtetes Mittel aus Modul 1, 2 und 3. Modul 1 (Score A) ist der Anker: Ohne Modul-1-Score wird KEIN Gesamtindex berechnet. Warum? Modul 1 ist das Kernstück der Befragung — es misst die Innovationskultur direkt und liegt für jedes bewertbare Unternehmen vollständig vor; ohne dieses Fundament wäre ein Gesamturteil nicht belastbar. Fehlen Modul 2 oder 3, wird deren Gewicht auf die vorhandenen Module umverteilt (Summe der genutzten Gewichte = 1).',
+      'Modul 3 ist erst nach der KI-Auswertung befüllt: Vor dem LLM-Lauf wird der Gesamtindex allein aus Modul 1+2 gebildet — die beiden Gewichte werden anteilig hochgerechnet, sodass sie wieder 100 % ergeben (im Primärmodell rechnen sich 70 % und 20 % auf rund 78 % und 22 % um). Danach fließt der KI-Innovationsscore (×20) ein und das Ranking wird automatisch neu berechnet.',
       'Ränge werden ausschließlich innerhalb der Größenklasse vergeben (getrennte Wettbewerbe A/B/C), sortiert nach Gesamtindex (absteigend).',
     ],
     table: {
@@ -257,7 +285,7 @@ export function buildLogbook(config: ScoringConfig, result: ScoringResult | null
       'P3: Einführungsjahr der Top-Innovation (STR_22) darf max. 1 Jahr in der Zukunft liegen.',
       'P4: Modulübergreifend: M3 = 100 bei Umsatzanteil Marktneuheiten < 5 % ist inkonsistent.',
       'P5: Fehlende Werte — fünf Zustände (valid, not_applicable, actual_zero, missing, invalid), keine Imputation.',
-      'P6: Ausreißer je Größenklasse via IQR und MAD — nur Hinweis, kein Ausschluss.',
+      'P6: Auffällige Ausreißer je Größenklasse werden über zwei statistische Faustregeln markiert (IQR = Abstand zwischen unterem und oberem Viertel der Werte; MAD = mittlere Entfernung aller Werte vom Median) — nur Hinweis, kein Ausschluss.',
     ],
   });
 
@@ -269,7 +297,7 @@ export function buildLogbook(config: ScoringConfig, result: ScoringResult | null
       `data_incomplete: Vollständigkeit < ${pct(config.completenessThreshold)} der M1-Items (aktuell: alle ${M1_ITEMS.length} Items gültig) — oder Test-Datensatz oder Dublette.`,
       'review_required: Mitarbeitendenzahl fehlt/ungültig (keine Größenklasse) oder Bereinigung der Mitarbeitendenzahl hat stattgefunden.',
       'eligible: alle Kriterien erfüllt.',
-      `Robustheit: maximale Rangdifferenz über alle Gewichtungsmodelle. robust ≤ ${config.robustness.robustMaxPlaces} Plätze, beobachten ≤ ${config.robustness.watchMaxPlaces}, sonst sensitiv.`,
+      `Robustheit: Wie stabil ist ein Rang, wenn man die Gewichte leicht ändert? Dafür wird der Datensatz mit allen Gewichtungsmodellen (Primärmodell, S1, S2) durchgerechnet und die größte Platzdifferenz je Unternehmen verglichen. Verschiebt sich ein Unternehmen um höchstens ${config.robustness.robustMaxPlaces} Plätze, gilt es als „robust"; bis ${config.robustness.watchMaxPlaces} Plätze als „beobachten", darüber als „sensitiv" (das Ergebnis hängt dann stark von der Gewichtsfrage ab).`,
     ],
   });
 
@@ -277,6 +305,9 @@ export function buildLogbook(config: ScoringConfig, result: ScoringResult | null
   sections.push({
     id: 'offen',
     title: '13. Offene Entscheidungen und Arbeitsvorschläge',
+    paragraphs: [
+      'So lesen Sie die Statusspalte: „offen" = noch nicht entschieden, das Dashboard rechnet ohne diesen Effekt oder mit einem Platzhalter. „arbeitsvorschlag" = es gilt ein Vorschlag aus der Projektspezifikation, der fachlich noch bestätigt oder geändert werden kann. „umgesetzt" = Entscheidung ist getroffen und im Code aktiv.',
+    ],
     table: {
       head: ['Parameter', 'Aktueller Wert', 'Status', 'Anmerkung'],
       rows: [
