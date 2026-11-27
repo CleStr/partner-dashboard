@@ -210,6 +210,7 @@ export function buildRecords(
       isTest,
       isTestReason,
       duplicateOf: null,
+      submittedAt: submittedAt || null,
       m1Answers,
       m1ValidCount: validCount,
       m1AnsweredCount: answeredCount,
@@ -365,7 +366,7 @@ export function computeM2(records: CompanyRecord[]): Map<string, M2Result> {
   // Nur bewertbare Firmen je Größenklasse gruppieren
   const byClass = new Map<string, CompanyRecord[]>();
   for (const rec of records) {
-    if (rec.isTest || rec.duplicateOf || !rec.sizeClass) continue;
+    if (rec.isTest || rec.duplicateOf || !rec.submittedAt || !rec.sizeClass) continue;
     const list = byClass.get(rec.sizeClass) ?? [];
     list.push(rec);
     byClass.set(rec.sizeClass, list);
@@ -528,6 +529,12 @@ function computeStatus(rec: CompanyRecord, config: ScoringConfig): StatusInfo {
   if (rec.duplicateOf) {
     return { status: 'data_incomplete', reasons: [`Dublette von ${rec.duplicateOf}`] };
   }
+  if (!rec.submittedAt) {
+    return {
+      status: 'data_incomplete',
+      reasons: ['Fragebogen nicht abgeschickt (kein Absende-Datum in SYS_02) — nicht in der Wertung'],
+    };
+  }
   if (rec.m1Completeness < config.completenessThreshold) {
     return {
       status: 'data_incomplete',
@@ -621,6 +628,7 @@ export function computeScoring(
     totalRows: rows.length,
     testRows: records.filter((r) => r.isTest).length,
     duplicates: records.filter((r) => r.duplicateOf).length,
+    notSubmitted: records.filter((r) => !r.submittedAt).length,
     incomplete: companies.filter((c) => c.status.status === 'data_incomplete').length,
     complete: companies.filter((c) => c.status.status !== 'data_incomplete').length,
     perCompany: companies.map((c) => ({

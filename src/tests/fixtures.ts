@@ -30,8 +30,8 @@ export interface CompanySpec {
   str22?: string | null;
   /** Kann-Felder */
   kann?: Record<string, string>;
-  /** SYS_02 Absende-Datum (YYYY-MM-DD HH:MM:SS); undefined = nicht abgeschickt */
-  submitted?: string;
+  /** SYS_02 Absende-Datum (YYYY-MM-DD HH:MM:SS); undefined = abgeschickt (Default), null = nicht abgeschickt */
+  submitted?: string | null;
   /** __source_file (Quelldatei, z. B. 'alt.csv' / 'neu.csv') */
   sourceFile?: string;
 }
@@ -63,7 +63,7 @@ export function makeRow(spec: CompanySpec): Record<string, string> {
 
   row['UNN_01'] = spec.name;
   row['UNN_06'] = spec.employees ?? '100';
-  if (spec.submitted !== undefined) row['SYS_02'] = spec.submitted;
+  row['SYS_02'] = spec.submitted !== undefined ? spec.submitted : '2026-01-01 12:00:00';
   if (spec.sourceFile !== undefined) row['__source_file'] = spec.sourceFile;
 
   const m1 = { ...defaultM1(), ...spec.m1 };

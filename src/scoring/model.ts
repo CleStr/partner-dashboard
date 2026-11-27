@@ -36,6 +36,8 @@ export interface CompanyRecord {
   isTestReason: string | null;
   /** true = identische Firma (Dublette) */
   duplicateOf: string | null;
+  /** SYS_02 Absende-Datum; null = Fragebogen nicht abgeschickt */
+  submittedAt: string | null;
 
   // M1: Item-Antworten (new_name → Zustand)
   m1Answers: Map<string, AnswerState>;
@@ -214,6 +216,8 @@ export interface QualitySummary {
   totalRows: number;
   testRows: number;
   duplicates: number;
+  /** Zeilen ohne Absende-Datum (SYS_02) — nicht in der Wertung */
+  notSubmitted: number;
   incomplete: number;
   complete: number;
   perCompany: {

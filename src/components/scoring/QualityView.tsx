@@ -62,7 +62,9 @@ export default function QualityView({ result }: Props) {
         <div className="card-header">Datenqualität — Zusammenfassung</div>
         <div className="card-desc">
           Grundlage: {q.totalRows} Zeilen · {q.testRows} Test-Datensätze ausgeschlossen ·{' '}
-          {q.duplicates} Dubletten · {q.incomplete} unvollständig · {q.complete} bewertbare Datensätze.
+          {q.duplicates} Dubletten · {q.notSubmitted} nicht abgeschickt · {q.incomplete} unvollständig ·{' '}
+          {q.complete} bewertbare Datensätze. In der Wertung zählen ausschließlich abgeschickte
+          Fragebögen (Absende-Datum in „Datum Abgeschickt“ vorhanden).
           Berechnet am {new Date(result.computedAt).toLocaleString('de-DE')}.
         </div>
         <div className="sc-quality-grid">
@@ -77,6 +79,10 @@ export default function QualityView({ result }: Props) {
           <div className="sc-quality-stat">
             <div className="sc-quality-num">{q.duplicates}</div>
             <div className="small">Dubletten</div>
+          </div>
+          <div className="sc-quality-stat">
+            <div className="sc-quality-num">{q.notSubmitted}</div>
+            <div className="small">Nicht abgeschickt</div>
           </div>
           <div className="sc-quality-stat">
             <div className="sc-quality-num">{q.incomplete}</div>

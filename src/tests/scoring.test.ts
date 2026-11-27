@@ -437,10 +437,10 @@ describe('Fall 11: doppelt importierter Fragebogen', () => {
       order === 'alt-zuerst'
         ? [
             { name: 'LABOKLIN', employees: '100', submitted: '2026-10-25 21:25:58', sourceFile: 'alt.csv' },
-            { name: 'Laboklin ', employees: '100', sourceFile: 'neu.csv' }, // Stub: kein Absende-Datum
+            { name: 'Laboklin ', employees: '100', submitted: null, sourceFile: 'neu.csv' }, // Stub: kein Absende-Datum
           ]
         : [
-            { name: 'Laboklin ', employees: '100', sourceFile: 'neu.csv' }, // Stub zuerst
+            { name: 'Laboklin ', employees: '100', submitted: null, sourceFile: 'neu.csv' }, // Stub zuerst
             { name: 'LABOKLIN', employees: '100', submitted: '2026-10-25 21:25:58', sourceFile: 'alt.csv' },
           ];
 
@@ -475,13 +475,45 @@ describe('Fall 11: doppelt importierter Fragebogen', () => {
       partialM1[k] = idx < 30 ? '4' : '';
     });
     const r = run([
-      { name: 'Vollstaendigere GmbH', employees: '100' },
-      { name: 'vollstaendigere  gmbh', employees: '100', m1: partialM1 },
+      { name: 'Vollstaendigere GmbH', employees: '100', submitted: null },
+      { name: 'vollstaendigere  gmbh', employees: '100', submitted: null, m1: partialM1 },
     ]);
     const winner = companyByName(r, 'Vollstaendigere GmbH');
     const loser = companyByName(r, 'vollstaendigere  gmbh');
     expect(winner.record.m1AnsweredCount).toBeGreaterThan(loser.record.m1AnsweredCount);
     expect(loser.record.duplicateOf).toBe(winner.record.id);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Fall 11b: nicht abgeschickter Fragebogen (Nutzer-Entscheidung: nur
+// abgeschickte Bögen zählen für Statistik UND Bewertung)
+// ---------------------------------------------------------------------------
+
+describe('Fall 11b: nicht abgeschickter Fragebogen', () => {
+  it('markiert vollständige, aber nicht abgeschickte Antwort als data_incomplete und schließt sie aus der Wertung aus', () => {
+    const r = run([
+      { name: 'Abgeschickt GmbH', employees: '100', submitted: '2026-01-01 12:00:00' },
+      { name: 'Ohne Absenden GmbH', employees: '100', submitted: null }, // M1 vollständig, aber nie abgeschickt
+    ]);
+    const oh = companyByName(r, 'Ohne Absenden GmbH');
+    expect(oh.record.m1Completeness).toBe(1); // M1 vollständig …
+    expect(oh.record.submittedAt).toBeNull();
+    expect(oh.status.status).toBe('data_incomplete'); // … trotzdem nicht bewertbar
+    expect(oh.status.reasons[0]).toContain('nicht abgeschickt');
+    expect(r.ranked.find((c) => c.record.name === 'Ohne Absenden GmbH')).toBeUndefined();
+    expect(r.ranked).toHaveLength(1);
+    expect(r.quality.notSubmitted).toBe(1);
+    expect(r.quality.complete).toBe(1);
+  });
+
+  it('Default ohne submitted-Angabe gilt als abgeschickt (bewertbar)', () => {
+    const r = run([{ name: 'Default GmbH', employees: '100' }]);
+    const def = companyByName(r, 'Default GmbH');
+    expect(def.record.submittedAt).toBe('2026-01-01 12:00:00');
+    expect(def.status.status).toBe('eligible');
+    expect(r.ranked).toHaveLength(1);
+    expect(r.quality.notSubmitted).toBe(0);
   });
 });
 
