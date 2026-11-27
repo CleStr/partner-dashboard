@@ -1,7 +1,7 @@
 // Statistik-Modul: Portierung der describe_*-Funktionen aus app.py
 // auf DuckDB-WASM (client-seitig, RAM-only).
 
-import { columnNames, query } from './duckdb';
+import { columnNames, query, submittedRowCount } from './duckdb';
 import { MappingStore, likertCode, type VarType } from './mapping';
 
 export interface MetricStats {
@@ -312,6 +312,8 @@ export interface OverviewEntry {
   group: string;
   type: VarType;
   stats: ColumnStats;
+  /** Basis: Anzahl abgeschickter Bögen (alle Übersichts-Statistiken). */
+  n_max: number;
 }
 
 export async function buildOverview(
@@ -319,6 +321,7 @@ export async function buildOverview(
   store: MappingStore
 ): Promise<OverviewEntry[]> {
   const entries: OverviewEntry[] = [];
+  const n_max = await submittedRowCount();
   for (const col of columns) {
     const entry = store.resolveWithFallback(col);
     const type = store.typeOf(col, 'text');
@@ -330,6 +333,7 @@ export async function buildOverview(
       group: entry?.group ?? 'unbekannt',
       type,
       stats,
+      n_max,
     });
   }
   return entries;

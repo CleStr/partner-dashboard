@@ -62,7 +62,7 @@ export default function OverviewTable({ entries, onSelect }: Props) {
               <td>{e.label}</td>
               <td>{e.group}</td>
               <td>{e.type}</td>
-              <td className="stats-cell">{summarize(e.stats)}</td>
+              <td className="stats-cell">{summarize(e.stats, e.n_max)}</td>
               <td>
                 <button>Details</button>
               </td>
@@ -71,29 +71,31 @@ export default function OverviewTable({ entries, onSelect }: Props) {
         </tbody>
       </table>
       <p className="small">
-        {filtered.length} von {entries.length} Variablen · n = nur abgeschickte
-        Fragebögen (Spalte „Datum Abgeschickt" gefüllt)
+        {filtered.length} von {entries.length} Variablen · Grundgesamtheit: nur
+        abgeschickte Fragebögen (Spalte „Datum Abgeschickt" gefüllt) · n=x/y =
+        gültige Antworten von y abgeschickten Bögen
       </p>
     </div>
   );
 }
 
-function summarize(stats: OverviewEntry['stats']): string {
+function summarize(stats: OverviewEntry['stats'], n_max: number): string {
+  const base = (n: number) => (n_max > 0 ? `n=${n}/${n_max}` : `n=${n}`);
   switch (stats.kind) {
     case 'metrisch':
-      return `n=${stats.stats.n} · Ø=${stats.stats.mean} · Median=${stats.stats.median}`;
+      return `${base(stats.stats.n)} · Ø=${stats.stats.mean} · Median=${stats.stats.median}`;
     case 'ordinal':
       return stats.stats.mean !== null
-        ? `n=${stats.stats.n} · Ø=${stats.stats.mean} (Skala 1–6)`
-        : `n=${stats.stats.n} · keine Skalen-Codierung`;
+        ? `${base(stats.stats.n)} · Ø=${stats.stats.mean} (Skala 1–6)`
+        : `${base(stats.stats.n)} · keine Skalen-Codierung`;
     case 'nominal':
-      return `n=${stats.stats.n} · ${stats.stats.n_unique} Ausprägungen`;
+      return `${base(stats.stats.n)} · ${stats.stats.n_unique} Ausprägungen`;
     case 'text':
-      return `n=${stats.stats.n} · ${stats.stats.filled} gefüllt`;
+      return `${base(stats.stats.n)} · ${stats.stats.filled} gefüllt`;
     case 'datum':
-      return `n=${stats.stats.n} · ${stats.stats.valid} gültig`;
+      return `${base(stats.stats.n)} · ${stats.stats.valid} gültig`;
     case 'id':
-      return `n=${stats.stats.n} · ${stats.stats.n_unique} eindeutig`;
+      return `${base(stats.stats.n)} · ${stats.stats.n_unique} eindeutig`;
     case 'error':
       return stats.stats.error;
   }
