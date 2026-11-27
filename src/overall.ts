@@ -1,5 +1,6 @@
 import { chatCompletions, isLlmEnabled, LLM_DEFAULTS, type ChatMessage } from './llm';
 import { evaluatePlausibilityLlm, type EvaluateLlmResult } from './evaluate';
+import { isLlmRelevantRow } from './llm-filter';
 import { LLM_PROVIDER } from './normalize';
 import { getEmployeeCount, sizeClass, type DataRow } from './rulebased';
 import { buildJuryUserPrompt, JURY_SYSTEM_PROMPT, type JuryCaseData } from './prompts';
@@ -163,7 +164,15 @@ export async function runGesamtergebnis(
   }
 
   const t0 = Date.now();
-  const nTotal = rows.length;
+  // Nutzer-Entscheidung: Die KI-Auswertung erfasst ausschließlich
+  // abgeschickte Fragebögen echter Unternehmen (keine Test-Datensätze,
+  // keine Entwürfe ohne Absende-Datum) — dieselbe Datenbasis wie das
+  // regelbasierte Scoring.
+  const relevantRows = rows.filter((r) => isLlmRelevantRow(r, mapping));
+  if (relevantRows.length === 0) {
+    throw new Error('Kein abgeschickter Fragebogen eines echten Unternehmens gefunden.');
+  }
+  const nTotal = relevantRows.length;
 
   const progress = initialProgress();
   progress.running = true;
@@ -179,8 +188,8 @@ export async function runGesamtergebnis(
   // --- Alle Fälle bewerten ---
   const allCases: OverallCase[] = [];
   const caseRows: DataRow[] = [];
-  for (let idx = 0; idx < rows.length; idx++) {
-    const row = rows[idx];
+  for (let idx = 0; idx < relevantRows.length; idx++) {
+    const row = relevantRows[idx];
     const fallIdVal = sys01Orig ? rowValue(row, sys01Orig) : undefined;
     const companyVal = unn01Orig ? rowValue(row, unn01Orig) : undefined;
     const fallId = fallIdVal != null ? String(fallIdVal).trim() : '';

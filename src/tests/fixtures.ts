@@ -63,7 +63,8 @@ export function makeRow(spec: CompanySpec): Record<string, string> {
 
   row['UNN_01'] = spec.name;
   row['UNN_06'] = spec.employees ?? '100';
-  row['SYS_02'] = spec.submitted !== undefined ? spec.submitted : '2026-01-01 12:00:00';
+  const submitted = spec.submitted !== undefined ? spec.submitted : '2026-01-01 12:00:00';
+  row['SYS_02'] = submitted ?? '';
   if (spec.sourceFile !== undefined) row['__source_file'] = spec.sourceFile;
 
   const m1 = { ...defaultM1(), ...spec.m1 };

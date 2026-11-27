@@ -6,6 +6,7 @@ import { FUTURE_AGENDAS, FUTURE_AGENDA_SCORE_LABELS, STR21_ORDER } from '../cons
 import { LLM_PROVIDER } from '../normalize';
 import { isLlmEnabled, LLM_DEFAULTS } from '../llm';
 import { evaluatePlausibilityLlm, getCachedFallIds } from '../evaluate';
+import { isLlmRelevantRow } from '../llm-filter';
 import type { EvaluateLlmResult } from '../evaluate';
 import { exportPlausibilityWord } from '../plausibilityWord';
 import type { OverallResult } from '../overall';
@@ -120,6 +121,9 @@ export default function ZukunftView({ store, overallResult }: Props) {
         for (const row of rows) {
           const fallId = (rowValue(row, fallIdCol ?? '') ?? '').trim();
           if (!fallId) continue;
+          // Nutzer-Entscheidung: Nur abgeschickte Fragebögen echter
+          // Unternehmen bewerten (keine Test-Datensätze, keine Entwürfe).
+          if (!isLlmRelevantRow(row, store)) continue;
           const str21Raw = rowValue(row, str21Col ?? '') ?? '';
           const str21Level = STR21_ORDER[str21Raw.trim().toLowerCase()] ?? null;
           const str22Text = rowValue(row, str22Col ?? '') ?? '';
