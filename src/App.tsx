@@ -2,7 +2,7 @@ import { useState, useCallback, useRef, useEffect } from 'react';
 import { decryptJson } from './crypto';
 import { MappingStore, type VariableMapping } from './mapping';
 import { ingestCsvs, type MultiIngestResult } from './ingest';
-import { buildOverview, resetSubmittedFilterCache, type OverviewEntry } from './stats';
+import { buildOverview, detectAndApplyTestExclusion, resetSubmittedFilterCache, type OverviewEntry } from './stats';
 import { purge } from './duckdb';
 import { isLlmEnabled, checkLlmHealth, setLlmApiKey, LLM_DEFAULTS, API_KEY_INVALID_MESSAGE, type LlmHealthState } from './llm';
 import OverviewTable from './components/OverviewTable';
@@ -26,6 +26,7 @@ export default function App() {
   const [phase, setPhase] = useState<Phase>('login');
   const [store] = useState(() => new MappingStore());
   const [ingestInfo, setIngestInfo] = useState<MultiIngestResult | null>(null);
+  const [testCounts, setTestCounts] = useState<{ submitted: number; testSubmitted: number } | null>(null);
   const [overview, setOverview] = useState<OverviewEntry[] | null>(null);
   const [selected, setSelected] = useState<OverviewEntry | null>(null);
   const [view, setView] = useState<'overview' | 'timeseries' | 'data' | 'plausibility' | 'zukunft' | 'overall' | 'scoring'>('overview');
@@ -81,9 +82,12 @@ export default function App() {
     try {
       const info = await ingestCsvs(files, store);
       setIngestInfo(info);
-      // Übersichts-Statistiken zählen nur abgeschickte Bögen — Cache nach
-      // Datenwechsel zurücksetzen, damit der Filter neu ermittelt wird.
+      // Übersichts-Statistiken zählen nur abgeschickte Bögen echter
+      // Unternehmen — Cache zurücksetzen und Test-Datensätze per rowid
+      // ausschließen (gleiche Logik wie Scoring und KI-Bewertung).
       resetSubmittedFilterCache();
+      const counts = await detectAndApplyTestExclusion(store);
+      setTestCounts(counts);
       const ov = await buildOverview(info.columns, store);
       setOverview(ov);
       // Scoring-Pipeline (§9): Rohzeilen aus DuckDB holen (Einfügereihenfolge = rowIndex)
@@ -104,6 +108,7 @@ export default function App() {
     resetSubmittedFilterCache();
     setOverview(null);
     setIngestInfo(null);
+    setTestCounts(null);
     setSelected(null);
     setOverallRun(EMPTY_OVERALL_RUN);
     setScoringResult(null);
@@ -236,7 +241,9 @@ export default function App() {
       {error && <div className="error">{error}</div>}
       {ingestInfo && (
         <div className="ingest-info">
-          {ingestInfo.submittedRows} abgeschickte Antworten (von {ingestInfo.rows} geladenen) ·{' '}
+          {(testCounts?.submitted ?? ingestInfo.submittedRows) - (testCounts?.testSubmitted ?? 0)} auswertbare
+          Antworten ({ingestInfo.submittedRows} abgeschickt, davon {testCounts?.testSubmitted ?? 0} Test-Datensätze
+          ausgeschlossen) · {ingestInfo.rows} geladene Datensätze ·{' '}
           {ingestInfo.columns.length} Spalten ·{' '}
           {ingestInfo.matched} zugeordnet
           {ingestInfo.unmatchedColumns.length > 0 && (
@@ -263,7 +270,16 @@ export default function App() {
         <button className={view === 'zukunft' ? 'tab active' : 'tab'} onClick={() => { setView('zukunft'); setSelected(null); }}>Zukunftsagenda</button>
       </nav>
       {view === 'overview' && !selected && overview && (
-        <OverviewTable entries={overview} onSelect={handleSelect} />
+        <OverviewTable
+          entries={overview}
+          onSelect={handleSelect}
+          meta={{
+            nMax: overview[0]?.n_max ?? 0,
+            submitted: testCounts?.submitted ?? ingestInfo?.submittedRows ?? 0,
+            testSubmitted: testCounts?.testSubmitted ?? 0,
+            loaded: ingestInfo?.rows ?? 0,
+          }}
+        />
       )}
       {view === 'overview' && selected && (
         <DetailView entry={selected} onBack={handleBack} />

@@ -1,8 +1,10 @@
 // Statistik-Modul: Portierung der describe_*-Funktionen aus app.py
 // auf DuckDB-WASM (client-seitig, RAM-only).
 
-import { columnNames, query, submittedRowCount } from './duckdb';
+import { columnNames, query } from './duckdb';
 import { MappingStore, likertCode, type VarType } from './mapping';
+import { cleanRaw } from './scoring/recoding';
+import { TEST_DATASET_PATTERNS } from './scoring/items';
 
 export interface MetricStats {
   n: number;
@@ -70,17 +72,30 @@ const SUBMITTED_COL = 'Datum Abgeschickt';
 let submittedFilterCache: Promise<string> | null = null;
 
 /**
+ * rowids der Test-Datensätze (abgeschickt), die aus allen Übersichts-
+ * Statistiken ausgeschlossen werden. Wird nach dem Laden der Daten
+ * von detectAndApplyTestExclusion() gesetzt.
+ */
+let testRowIds: number[] = [];
+
+/**
  * WHERE-Bedingung für Übersichts-Statistiken: nur abgeschickte Bögen
- * (Spalte "Datum Abgeschickt" gefüllt). Abgebrochene Bögen enthalten
- * nur unvollständige Zufallsdaten. Fehlt die Spalte: 'TRUE' (kein Filter).
+ * (Spalte "Datum Abgeschickt" gefüllt), Test-Datensätze ausgeschlossen.
+ * Abgebrochene Bögen enthalten nur unvollständige Zufallsdaten.
+ * Fehlt die Spalte: 'TRUE' (kein Filter).
  */
 export function submittedFilter(): Promise<string> {
   if (!submittedFilterCache) {
     submittedFilterCache = columnNames().then(
-      (cols) =>
-        cols.includes(SUBMITTED_COL)
+      (cols) => {
+        let filter = cols.includes(SUBMITTED_COL)
           ? `${ident(SUBMITTED_COL)} IS NOT NULL AND TRIM(${ident(SUBMITTED_COL)}) <> ''`
-          : 'TRUE',
+          : 'TRUE';
+        if (testRowIds.length > 0) {
+          filter += ` AND rowid NOT IN (${testRowIds.join(', ')})`;
+        }
+        return filter;
+      },
       () => {
         submittedFilterCache = null; // Fehler nicht dauerhaft cachen
         return 'TRUE';
@@ -93,6 +108,72 @@ export function submittedFilter(): Promise<string> {
 /** Cache nach Neuladen der Daten oder Purge zurücksetzen. */
 export function resetSubmittedFilterCache(): void {
   submittedFilterCache = null;
+  testRowIds = [];
+}
+
+/**
+ * Anzahl der abgeschickten Bögen OHNE Test-Datensätze (Basis für n_max
+ * in der Übersicht). Entspricht der WHERE-Bedingung aus submittedFilter().
+ */
+export async function submittedRowCountExcludingTests(): Promise<number> {
+  const where = await submittedFilter();
+  const rows = await query<{ n: number }>(
+    `SELECT COUNT(*)::INT AS n FROM responses WHERE ${where}`
+  );
+  return rows[0]?.n ?? 0;
+}
+
+/**
+ * Identifiziert Test-Datensätze client-seitig (gleiche Logik wie die
+ * KI-Bewertung, siehe llm-filter.ts) und schließt sie über rowid aus
+ * allen Übersichts-Statistiken aus. Muss nach dem CSV-Ingest und vor
+ * dem ersten buildOverview()-Aufruf laufen.
+ *
+ * Kriterien (wie llm-filter.ts):
+ *  - abgeschickt (SYS_02 gefüllt) UND
+ *  - Unternehmensname (UNN_01) enthält eines der Test-Muster
+ */
+export async function detectAndApplyTestExclusion(
+  store: MappingStore
+): Promise<{ submitted: number; testSubmitted: number }> {
+  const sys02Raw = store.originalByNewName('SYS_02');
+  const unn01Raw = store.originalByNewName('UNN_01');
+  if (!sys02Raw || !unn01Raw) {
+    // Ohne diese Spalten keine zuverlässige Test-Erkennung → nicht filtern
+    testRowIds = [];
+    submittedFilterCache = null;
+    return { submitted: 0, testSubmitted: 0 };
+  }
+  // Mapping-Keys sind rohe Header; DuckDB trimmt Header-Ränder → auflösen
+  const cols = await columnNames();
+  const resolve = (raw: string): string | null =>
+    cols.includes(raw) ? raw : cols.includes(raw.trim()) ? raw.trim() : null;
+  const sys02 = resolve(sys02Raw);
+  const unn01 = resolve(unn01Raw);
+  if (!sys02 || !unn01) {
+    testRowIds = [];
+    submittedFilterCache = null;
+    return { submitted: 0, testSubmitted: 0 };
+  }
+  const rows = await query<{ rowid: number; sys02: string | null; unn01: string | null }>(
+    `SELECT rowid, ${ident(sys02)} AS sys02, ${ident(unn01)} AS unn01 FROM responses`
+  );
+  const ids: number[] = [];
+  let submitted = 0;
+  let testSubmitted = 0;
+  for (const r of rows) {
+    const submittedAt = cleanRaw(r.sys02);
+    if (submittedAt === null) continue; // nicht abgeschickt → egal
+    submitted++;
+    const name = (r.unn01 ?? '').toLowerCase();
+    if (TEST_DATASET_PATTERNS.some((p) => name.includes(p.pattern))) {
+      testSubmitted++;
+      ids.push(r.rowid);
+    }
+  }
+  testRowIds = ids;
+  submittedFilterCache = null; // Filter mit neuen rowids neu aufbauen
+  return { submitted, testSubmitted };
 }
 
 export async function describeMetric(col: string): Promise<MetricStats> {
@@ -321,7 +402,7 @@ export async function buildOverview(
   store: MappingStore
 ): Promise<OverviewEntry[]> {
   const entries: OverviewEntry[] = [];
-  const n_max = await submittedRowCount();
+  const n_max = await submittedRowCountExcludingTests();
   for (const col of columns) {
     const entry = store.resolveWithFallback(col);
     const type = store.typeOf(col, 'text');
