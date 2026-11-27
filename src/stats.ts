@@ -1,7 +1,7 @@
 // Statistik-Modul: Portierung der describe_*-Funktionen aus app.py
 // auf DuckDB-WASM (client-seitig, RAM-only).
 
-import { query } from './duckdb';
+import { columnNames, query } from './duckdb';
 import { MappingStore, likertCode, type VarType } from './mapping';
 
 export interface MetricStats {
@@ -64,8 +64,40 @@ export function ident(name: string): string {
   return '"' + name.replace(/"/g, '""') + '"';
 }
 
+/** Spalte aus dem LimeSurvey-Export: gefüllt, wenn der Bogen abgeschickt wurde. */
+const SUBMITTED_COL = 'Datum Abgeschickt';
+
+let submittedFilterCache: Promise<string> | null = null;
+
+/**
+ * WHERE-Bedingung für Übersichts-Statistiken: nur abgeschickte Bögen
+ * (Spalte "Datum Abgeschickt" gefüllt). Abgebrochene Bögen enthalten
+ * nur unvollständige Zufallsdaten. Fehlt die Spalte: 'TRUE' (kein Filter).
+ */
+export function submittedFilter(): Promise<string> {
+  if (!submittedFilterCache) {
+    submittedFilterCache = columnNames().then(
+      (cols) =>
+        cols.includes(SUBMITTED_COL)
+          ? `${ident(SUBMITTED_COL)} IS NOT NULL AND TRIM(${ident(SUBMITTED_COL)}) <> ''`
+          : 'TRUE',
+      () => {
+        submittedFilterCache = null; // Fehler nicht dauerhaft cachen
+        return 'TRUE';
+      }
+    );
+  }
+  return submittedFilterCache;
+}
+
+/** Cache nach Neuladen der Daten oder Purge zurücksetzen. */
+export function resetSubmittedFilterCache(): void {
+  submittedFilterCache = null;
+}
+
 export async function describeMetric(col: string): Promise<MetricStats> {
   const c = ident(col);
+  const where = await submittedFilter();
   const rows = await query<{
     n: number;
     missing: number;
@@ -87,7 +119,8 @@ export async function describeMetric(col: string): Promise<MetricStats> {
        ROUND(MAX(TRY_CAST(${c} AS DOUBLE)), 2) AS max,
        ROUND(QUANTILE_CONT(TRY_CAST(${c} AS DOUBLE), 0.25), 2) AS q25,
        ROUND(QUANTILE_CONT(TRY_CAST(${c} AS DOUBLE), 0.75), 2) AS q75
-     FROM responses`
+     FROM responses
+     WHERE ${where}`
   );
   const r = rows[0];
   if (!r || r.n === 0) throw new Error('Keine numerischen Werte vorhanden.');
@@ -109,15 +142,18 @@ export async function describeCategorical(
   topN = 30
 ): Promise<CategoricalStats> {
   const c = ident(col);
+  const where = await submittedFilter();
   const totals = await query<{ n: number; missing: number; n_unique: number }>(
     `SELECT COUNT(*)::INT AS n,
             COUNT(*) - COUNT(${c})::INT AS missing,
             COUNT(DISTINCT ${c})::INT AS n_unique
-     FROM responses`
+     FROM responses
+     WHERE ${where}`
   );
   const cats = await query<{ value: string; count: number }>(
     `SELECT COALESCE(${c}, '(leer)') AS value, COUNT(*)::INT AS count
      FROM responses
+     WHERE ${where}
      GROUP BY 1
      ORDER BY count DESC
      LIMIT ${topN}`
@@ -161,6 +197,7 @@ export async function describeOrdinal(col: string): Promise<OrdinalStats> {
 
 export async function describeText(col: string): Promise<TextStats> {
   const c = ident(col);
+  const where = await submittedFilter();
   const rows = await query<{
     n: number;
     filled: number;
@@ -174,7 +211,8 @@ export async function describeText(col: string): Promise<TextStats> {
        COUNT(*) - COUNT(${c})::INT AS missing,
        COUNT(DISTINCT ${c}) FILTER (WHERE ${c} IS NOT NULL AND TRIM(${c}) <> '')::INT AS n_unique,
        AVG(LENGTH(COALESCE(${c}, ''))) FILTER (WHERE ${c} IS NOT NULL AND TRIM(${c}) <> '') AS avg_length
-     FROM responses`
+     FROM responses
+     WHERE ${where}`
   );
   const r = rows[0];
   return {
@@ -191,6 +229,7 @@ export async function describeText(col: string): Promise<TextStats> {
 
 export async function describeDate(col: string): Promise<DateStats> {
   const c = ident(col);
+  const where = await submittedFilter();
   const rows = await query<{
     n: number;
     valid: number;
@@ -204,7 +243,8 @@ export async function describeDate(col: string): Promise<DateStats> {
        COUNT(*) - COUNT(${c})::INT AS missing,
        STRFTIME(MIN(TRY_STRPTIME(${c}, '%Y-%m-%d %H:%M:%S')), '%Y-%m-%d') AS min,
        STRFTIME(MAX(TRY_STRPTIME(${c}, '%Y-%m-%d %H:%M:%S')), '%Y-%m-%d') AS max
-     FROM responses`
+     FROM responses
+     WHERE ${where}`
   );
   const r = rows[0];
   if (!r || Number(r.valid) === 0) {
@@ -221,11 +261,13 @@ export async function describeDate(col: string): Promise<DateStats> {
 
 export async function describeId(col: string): Promise<IdStats> {
   const c = ident(col);
+  const where = await submittedFilter();
   const rows = await query<{ n: number; n_unique: number; missing: number }>(
     `SELECT COUNT(*)::INT AS n,
             COUNT(DISTINCT ${c})::INT AS n_unique,
             COUNT(*) - COUNT(${c})::INT AS missing
-     FROM responses`
+     FROM responses
+     WHERE ${where}`
   );
   const r = rows[0];
   return {
@@ -326,11 +368,12 @@ export async function timeseries(
 ): Promise<{ bucket: string; n: number }[]> {
     const c = ident(dateVar);
     const fmt = granularity === 'day' ? '%Y-%m-%d' : '%Y-%m';
+    const where = await submittedFilter();
     const rows = await query<{ bucket: string; n: number }>(
       `SELECT STRFTIME(TRY_STRPTIME(${c}, '%Y-%m-%d %H:%M:%S'), '${fmt}') AS bucket,
               COUNT(*)::INT AS n
        FROM responses
-       WHERE TRY_STRPTIME(${c}, '%Y-%m-%d %H:%M:%S') IS NOT NULL
+       WHERE (${where}) AND TRY_STRPTIME(${c}, '%Y-%m-%d %H:%M:%S') IS NOT NULL
        GROUP BY 1
        ORDER BY 1`
     );

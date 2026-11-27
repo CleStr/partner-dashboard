@@ -2,7 +2,7 @@ import { useState, useCallback, useRef, useEffect } from 'react';
 import { decryptJson } from './crypto';
 import { MappingStore, type VariableMapping } from './mapping';
 import { ingestCsvs, type MultiIngestResult } from './ingest';
-import { buildOverview, type OverviewEntry } from './stats';
+import { buildOverview, resetSubmittedFilterCache, type OverviewEntry } from './stats';
 import { purge } from './duckdb';
 import { isLlmEnabled, checkLlmHealth, setLlmApiKey, LLM_DEFAULTS, API_KEY_INVALID_MESSAGE, type LlmHealthState } from './llm';
 import OverviewTable from './components/OverviewTable';
@@ -81,6 +81,9 @@ export default function App() {
     try {
       const info = await ingestCsvs(files, store);
       setIngestInfo(info);
+      // Übersichts-Statistiken zählen nur abgeschickte Bögen — Cache nach
+      // Datenwechsel zurücksetzen, damit der Filter neu ermittelt wird.
+      resetSubmittedFilterCache();
       const ov = await buildOverview(info.columns, store);
       setOverview(ov);
       // Scoring-Pipeline (§9): Rohzeilen aus DuckDB holen (Einfügereihenfolge = rowIndex)
@@ -98,6 +101,7 @@ export default function App() {
 
   const handlePurge = useCallback(async () => {
     await purge();
+    resetSubmittedFilterCache();
     setOverview(null);
     setIngestInfo(null);
     setSelected(null);

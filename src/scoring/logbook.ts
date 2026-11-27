@@ -88,6 +88,7 @@ export function buildLogbook(config: ScoringConfig, result: ScoringResult | null
       quality
         ? `Aktuelle Berechnung: ${quality.totalRows} Zeilen ingesamt, davon ${quality.testRows} Test-Datensätze, ${quality.duplicates} Dubletten, ${quality.incomplete} unvollständige und ${quality.complete} vollständige Fragebögen.`
         : 'Keine Berechnung geladen — dieses Logbuch beschreibt die Regelbasis (Konstanten), nicht eine konkrete Auswertung.',
+      'Wichtig für die Zahlenangaben im Tab „Übersicht": Dort werden nur abgeschickte Fragebögen gezählt. Ein Fragebogen gilt als abgeschickt, wenn in der Spalte „Datum Abgeschickt" ein Datum steht. Bögen, die nur begonnen und dann abgebrochen wurden, haben dort kein Datum — sie fließen in die Übersichts-Statistiken nicht mit ein. Das ist bewusst so: Abgebrochene Bögen enthalten oft nur wenige, teils unvollständige oder zufällig wirkende Angaben (z. B. ein Gründungsjahr „2029"), die die Kennzahlen verzerren würden. Wer also im Tab „Übersicht" bei einer Frage „n = 222" liest, weiß: 222 Unternehmen haben den Bogen abgeschickt und diese Frage beantwortet. Die Bewertung selbst (Ranking, Scoring) nutzt ohnehin nur vollständige, abgeschickte Bögen — dort ändert sich durch diese Zählweise nichts.',
     ],
     bullets: [
       'Test-Datensätze werden anhand des Firmennamens erkannt (Muster unten) und von der Bewertung ausgeschlossen.',

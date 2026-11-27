@@ -71,7 +71,8 @@ export default function OverviewTable({ entries, onSelect }: Props) {
         </tbody>
       </table>
       <p className="small">
-        {filtered.length} von {entries.length} Variablen
+        {filtered.length} von {entries.length} Variablen · n = nur abgeschickte
+        Fragebögen (Spalte „Datum Abgeschickt" gefüllt)
       </p>
     </div>
   );
