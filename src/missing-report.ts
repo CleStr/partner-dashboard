@@ -7,7 +7,7 @@
 // können, obwohl die Spaltentypen (Zahl, Text, Datum …) technisch
 // unterschiedlich gezählt werden.
 
-import type { OverviewEntry } from './stats';
+import { SONSTIGES_SUFFIX_RE, type OverviewEntry } from './stats';
 
 export interface MissingReportMeta {
   /** Basis: abgeschickte Bögen ohne Test-Datensätze (z. B. 214). */
@@ -39,13 +39,28 @@ interface Row {
 function validCount(e: OverviewEntry): { valid: number | null; note: string } {
   switch (e.stats.kind) {
     case 'metrisch':
-      return { valid: e.stats.stats.n, note: 'als Zahl lesbare Antworten' };
+      return {
+        valid: e.stats.stats.n,
+        note: 'als Zahl lesbare bzw. konservativ geparste Antworten',
+      };
     case 'ordinal':
     case 'nominal': {
       const valid = e.stats.stats.n - e.stats.stats.missing;
       return { valid, note: 'gewählte Antwortoptionen' };
     }
     case 'text':
+      if (e.conditionalBase !== undefined) {
+        return {
+          valid: e.stats.stats.filled,
+          note: `nicht leere Texteingaben — bedingtes Feld, Basis: ${e.conditionalBase} „Sonstiges"-Wähler`,
+        };
+      }
+      if (SONSTIGES_SUFFIX_RE.test(e.full_name)) {
+        return {
+          valid: e.stats.stats.filled,
+          note: '„Sonstiges"-Angaben; zugehörige Auswahlfrage fehlt im Export — Basis nicht ermittelbar',
+        };
+      }
       return { valid: e.stats.stats.filled, note: 'nicht leere Texteingaben' };
     case 'datum':
       return { valid: e.stats.stats.valid, note: 'erkennbare Datumsangaben' };
@@ -92,8 +107,16 @@ export async function buildMissingReportHtml(
       });
       continue;
     }
-    const missing = Math.max(0, nMax - valid);
-    const percent = nMax > 0 ? Math.round((missing / nMax) * 1000) / 10 : 0;
+    // Basis: bei bedingten [Sonstiges]-Feldern die Zahl der „Sonstiges"-
+    // Wähler der Parent-Frage, sonst alle auswertbaren Bögen. Für
+    // [Sonstiges]-Felder ohne ermittelbare Basis (Parent-Spalte fehlt
+    // im Export) ist keine Aussage über fehlende Werte möglich → 0.
+    const base = e.conditionalBase ?? nMax;
+    const noBase =
+      SONSTIGES_SUFFIX_RE.test(e.full_name) &&
+      e.conditionalBase === undefined;
+    const missing = noBase ? 0 : Math.max(0, base - valid);
+    const percent = base > 0 ? Math.round((missing / base) * 1000) / 10 : 0;
     rows.push({
       name: e.name,
       label: e.label,
@@ -315,7 +338,8 @@ export async function buildMissingReportHtml(
   <p style="font-size:12.5px; color:var(--muted); margin-top:10px;">
     <strong>„Fehlend"</strong> bedeutet: Von den ${nMax} auswertbaren Bögen enthält diese Variable keine
     gültige Antwort — die Frage wurde übergangen, leer gelassen oder in einem Format beantwortet, das
-    nicht auswertbar ist. <strong>„Gültig"</strong> ist je Fragetyp definiert (Zahl lesbar, Text nicht leer,
+    nicht auswertbar ist. Bedingte „Sonstiges"-Felder zählen nur gegen die Basis der Unternehmen, die
+    in der zugehörigen Frage „Sonstiges" gewählt haben. <strong>„Gültig"</strong> ist je Fragetyp definiert (Zahl lesbar, Text nicht leer,
     Datum erkennbar …); die jeweilige Bedeutung steht unter dem Balken. Balkenfarbe:
     gold&nbsp;=&nbsp;unter&nbsp;20&nbsp;% fehlend, orange&nbsp;=&nbsp;20–50&nbsp;%, rot&nbsp;=&nbsp;über&nbsp;50&nbsp;%.
   </p>

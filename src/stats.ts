@@ -2,7 +2,7 @@
 // auf DuckDB-WASM (client-seitig, RAM-only).
 
 import { columnNames, query } from './duckdb';
-import { MappingStore, likertCode, type VarType } from './mapping';
+import { MappingStore, likertCode, normalizeKey, type VarType } from './mapping';
 import { cleanRaw } from './scoring/recoding';
 import { TEST_DATASET_PATTERNS } from './scoring/items';
 
@@ -123,6 +123,24 @@ export async function submittedRowCountExcludingTests(): Promise<number> {
   return rows[0]?.n ?? 0;
 }
 
+/** Erkennt bedingte [Sonstiges]-Textfelder am CSV-Header (Suffix „ [Sonstiges]"). */
+export const SONSTIGES_SUFFIX_RE = /\s\[Sonstiges\]$/u;
+
+/**
+ * Basis für bedingte [Sonstiges]-Textfelder: Anzahl abgeschickter Bögen
+ * (ohne Test-Datensätze), deren Parent-Frage „Sonstiges" enthält.
+ */
+export async function sonstigesChooserCount(parentCol: string): Promise<number> {
+  const c = ident(parentCol);
+  const where = await submittedFilter();
+  const rows = await query<{ n: number }>(
+    `SELECT COUNT(*)::INT AS n
+     FROM responses
+     WHERE ${where} AND TRIM(${c}) ILIKE '%sonstiges%'`
+  );
+  return rows[0]?.n ?? 0;
+}
+
 /**
  * Identifiziert Test-Datensätze client-seitig (gleiche Logik wie die
  * KI-Bewertung, siehe llm-filter.ts) und schließt sie über rowid aus
@@ -190,18 +208,32 @@ export async function describeMetric(col: string): Promise<MetricStats> {
     q25: number;
     q75: number;
   }>(
-    `SELECT
-       COUNT(TRY_CAST(${c} AS DOUBLE))::INT AS n,
-       COUNT(*) - COUNT(TRY_CAST(${c} AS DOUBLE))::INT AS missing,
-       ROUND(AVG(TRY_CAST(${c} AS DOUBLE)), 2) AS mean,
-       ROUND(MEDIAN(TRY_CAST(${c} AS DOUBLE)), 2) AS median,
-       ROUND(STDDEV_SAMP(TRY_CAST(${c} AS DOUBLE)), 2) AS std,
-       ROUND(MIN(TRY_CAST(${c} AS DOUBLE)), 2) AS min,
-       ROUND(MAX(TRY_CAST(${c} AS DOUBLE)), 2) AS max,
-       ROUND(QUANTILE_CONT(TRY_CAST(${c} AS DOUBLE), 0.25), 2) AS q25,
-       ROUND(QUANTILE_CONT(TRY_CAST(${c} AS DOUBLE), 0.75), 2) AS q75
-     FROM responses
-     WHERE ${where}`
+    // v = numerisch lesbarer Wert; Freitext-Angaben wie "<50" oder
+    // "83 im Stammhaus (…)" werden konservativ geparst (nur führende
+    // Zahl bzw. Zahl nach "<"). Reine Textwerte ohne führende Zahl
+    // bleiben ungültig (NULL) und zählen als fehlend.
+    `WITH parsed AS (
+       SELECT COALESCE(
+         TRY_CAST(${c} AS DOUBLE),
+              CASE WHEN regexp_full_match(TRIM(${c}), '<\\s*[0-9]+.*')
+              THEN TRY_CAST(regexp_extract(TRIM(${c}), '<\\s*([0-9]+)', 1) AS DOUBLE) END,
+         CASE WHEN regexp_full_match(TRIM(${c}), '[0-9]+([.,][0-9]+)?\\s+.*')
+              THEN TRY_CAST(regexp_extract(TRIM(${c}), '^([0-9]+([.,][0-9]+)?)', 1) AS DOUBLE) END
+       ) AS v
+       FROM responses
+       WHERE ${where}
+     )
+     SELECT
+       COUNT(v)::INT AS n,
+       COUNT(*) - COUNT(v)::INT AS missing,
+       ROUND(AVG(v), 2) AS mean,
+       ROUND(MEDIAN(v), 2) AS median,
+       ROUND(STDDEV_SAMP(v), 2) AS std,
+       ROUND(MIN(v), 2) AS min,
+       ROUND(MAX(v), 2) AS max,
+       ROUND(QUANTILE_CONT(v, 0.25), 2) AS q25,
+       ROUND(QUANTILE_CONT(v, 0.75), 2) AS q75
+     FROM parsed`
   );
   const r = rows[0];
   if (!r || r.n === 0) throw new Error('Keine numerischen Werte vorhanden.');
@@ -395,6 +427,12 @@ export interface OverviewEntry {
   stats: ColumnStats;
   /** Basis: Anzahl abgeschickter Bögen (alle Übersichts-Statistiken). */
   n_max: number;
+  /**
+   * Basis für bedingte [Sonstiges]-Textfelder: Anzahl der Bögen, deren
+   * Parent-Frage „Sonstiges" enthält. Nur gesetzt, wenn die Parent-Spalte
+   * im Export existiert (z. B. hat BEA_13_SO keine Parent-Spalte).
+   */
+  conditionalBase?: number;
 }
 
 export async function buildOverview(
@@ -407,6 +445,21 @@ export async function buildOverview(
     const entry = store.resolveWithFallback(col);
     const type = store.typeOf(col, 'text');
     const stats = await describeColumn(col, type);
+    // Bedingte [Sonstiges]-Textfelder: Basis = „Sonstiges"-Wähler der
+    // Parent-Frage. Der Parent-Header ist der eigene Header ohne den
+    // Suffix „ [Sonstiges]" (gegen beide Exporte verifiziert).
+    // DuckDB trimmt Header-Ränder (inkl. NBSP \xa0): Der Parent-Header
+    // „…sich?\xa0" existiert in der Tabelle als „…sich?" — Lookup daher
+    // normalisiert und mit der tatsächlichen Tabellenspalte weiterarbeiten.
+    const soMatch = col.match(SONSTIGES_SUFFIX_RE);
+    let conditionalBase: number | undefined;
+    if (soMatch) {
+      const parentCol = col.slice(0, soMatch.index);
+      const resolved = columns.find((c) => normalizeKey(c) === normalizeKey(parentCol));
+      if (resolved) {
+        conditionalBase = await sonstigesChooserCount(resolved);
+      }
+    }
     entries.push({
       name: entry?.new_name ?? col,
       full_name: col,
@@ -415,6 +468,7 @@ export async function buildOverview(
       type,
       stats,
       n_max,
+      conditionalBase,
     });
   }
   return entries;
