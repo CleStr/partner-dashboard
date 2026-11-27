@@ -251,6 +251,9 @@ export const TEST_DATASET_PATTERNS: { pattern: string; flags?: string }[] = [
   { pattern: 'test jannick' },
   { pattern: 'bernhard testet' },
   { pattern: 'unternehmens-testgruppe' },
+  // „Test Abgabefrist GmbH": abgeschickt, offensichtliche Test-Eingaben
+  // (z. B. STR_19_SO „dfggdfs"), matchte keine der bisherigen Patterns.
+  { pattern: 'abgabefrist' },
 ];
 
 // ---------------------------------------------------------------------------
