@@ -236,7 +236,8 @@ export default function App() {
       {error && <div className="error">{error}</div>}
       {ingestInfo && (
         <div className="ingest-info">
-          {ingestInfo.rows} Antworten · {ingestInfo.columns.length} Spalten ·{' '}
+          {ingestInfo.submittedRows} abgeschickte Antworten (von {ingestInfo.rows} geladenen) ·{' '}
+          {ingestInfo.columns.length} Spalten ·{' '}
           {ingestInfo.matched} zugeordnet
           {ingestInfo.unmatchedColumns.length > 0 && (
             <span title={ingestInfo.unmatchedColumns.join('\n')}>

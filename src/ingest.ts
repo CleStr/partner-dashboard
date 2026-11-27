@@ -2,7 +2,7 @@
 // entschlüsselte Variablen-Mapping, DuckDB-Load (RAM-only).
 
 import Papa from 'papaparse';
-import { loadCsv, loadCsvs, columnNames, rowCount, query } from './duckdb';
+import { loadCsv, loadCsvs, columnNames, rowCount, query, submittedRowCount } from './duckdb';
 import { MappingStore, normalizeKey } from './mapping';
 
 export interface IngestResult {
@@ -66,6 +66,7 @@ export interface FileIngestInfo {
 
 export interface MultiIngestResult {
   rows: number;
+  submittedRows: number;
   columns: string[];
   matched: number;
   unmatchedColumns: string[];
@@ -121,8 +122,11 @@ export async function ingestCsvs(
 
   const unmatchedColumns = [...new Set(parsed.flatMap((p) => p.headers).filter((h) => store.resolveWithFallback(h) === null))];
 
+  const submittedRows = await submittedRowCount();
+
   return {
     rows,
+    submittedRows,
     columns,
     matched: columns.length - unmatchedColumns.length,
     unmatchedColumns,

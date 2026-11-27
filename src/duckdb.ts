@@ -129,6 +129,17 @@ export async function rowCount(): Promise<number> {
   return rows[0]?.n ?? 0;
 }
 
+/** Zeilen mit gefüllter Spalte "Datum Abgeschickt" (vollständig abgeschickte Bögen). */
+export async function submittedRowCount(): Promise<number> {
+  const cols = await columnNames();
+  if (!cols.includes('Datum Abgeschickt')) return 0;
+  const rows = await query<{ n: number }>(
+    `SELECT COUNT(*)::INT AS n FROM responses
+     WHERE "Datum Abgeschickt" IS NOT NULL AND TRIM("Datum Abgeschickt") <> ''`
+  );
+  return rows[0]?.n ?? 0;
+}
+
 /** Gibt alle Daten frei und schließt die Verbindung. "Daten löschen"-Button. */
 export async function purge(): Promise<void> {
   if (conn) {
