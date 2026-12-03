@@ -73,7 +73,7 @@ export function buildLogbook(config: ScoringConfig, result: ScoringResult | null
     paragraphs: [
       'Dieses Logbuch dokumentiert vollständig und prüfbar, welche Variablen in die Berechnung der Modul-Scores und des Gesamtindex eingeflossen sind, wie sie rekodiert und aggregiert wurden, welche Variablen nicht verwendet wurden und welche Regelungen dabei gegolten haben.',
       'Ziel: Kolleginnen und Kollegen können nachvollziehen, ob die Berechnung in ihrem Sinne passiert, und erkennen, welche Parameter noch fachlich festzulegen oder anzupassen sind (Status „offen" oder „arbeitsvorschlag").',
-      'Das Wichtigste für Leserinnen und Leser ohne Vorkenntnisse: Das Dashboard bewertet Unternehmen anhand der Partner-Befragung in drei Bausteinen („Modulen"). Modul 1 misst die Innovationskultur mit 66 standardisierten Fragen. Modul 2 misst den wirtschaftlich fassbaren Innovationserfolg mit neun Kennzahlen (z. B. Umsatzanteile aus neuen Produkten). Modul 3 bewertet die beschriebene Top-Innovation jedes Unternehmens per KI auf einer Notenskala. Jedes Modul liefert einen Wert von 0 bis 100; daraus wird ein gewichteter Gesamtindex und daraus die Rangfolge berechnet. Bewertet wird getrennt nach drei Größenklassen (A: bis 50, B: 51–200, C: mehr als 200 Mitarbeitende), damit kleine und große Unternehmen nicht direkt gegeneinander antreten.',
+      'Das Wichtigste für Leserinnen und Leser ohne Vorkenntnisse: Das Dashboard bewertet Unternehmen anhand der Partner-Befragung in drei Bausteinen („Modulen"). Modul 1 misst die Innovationskultur mit 77 Fragen, von denen 66 score-relevant in die Wertung eingehen. Modul 2 misst den wirtschaftlich fassbaren Innovationserfolg mit neun Kennzahlen (z. B. Umsatzanteile aus neuen Produkten). Modul 3 bewertet die beschriebene Top-Innovation jedes Unternehmens per KI auf einer Notenskala. Jedes Modul liefert einen Wert von 0 bis 100; daraus wird ein gewichteter Gesamtindex und daraus die Rangfolge berechnet. Bewertet wird getrennt nach drei Größenklassen (A: bis 50, B: 51–200, C: mehr als 200 Mitarbeitende), damit kleine und große Unternehmen nicht direkt gegeneinander antreten.',
       'Die Abschnitte folgen dem Weg der Daten: Import und Bereinigung (2), verwendete Variablen je Modul (3–5), Umrechnung der Antworten (6), Bildung der Modul-Scores (7–8), Gesamtindex und Rangfolge (9), bewusst nicht verwendete Variablen (10), Qualitätskontrollen (11), Statuszuordnung und Robustheit (12), offene Entscheidungen (13), Sonderpreise (13b), Änderungshistorie (14) und — falls eine Auswertung geladen ist — die konkreten Zahlen (15). Fachbegriffe werden bei ihrem ersten Auftreten erklärt.',
     ],
   });
@@ -88,7 +88,7 @@ export function buildLogbook(config: ScoringConfig, result: ScoringResult | null
       quality
         ? `Aktuelle Berechnung: ${quality.totalRows} Zeilen ingesamt, davon ${quality.testRows} Test-Datensätze, ${quality.duplicates} Dubletten, ${quality.notSubmitted} nicht abgeschickte Bögen, ${quality.incomplete} unvollständige und ${quality.complete} vollständige Fragebögen.`
         : 'Keine Berechnung geladen — dieses Logbuch beschreibt die Regelbasis (Konstanten), nicht eine konkrete Auswertung.',
-      'Wichtig für die Zahlenangaben im Tab „Übersicht": Dort werden nur abgeschickte Fragebögen echter Unternehmen gezählt. Ein Fragebogen gilt als abgeschickt, wenn in der Spalte „Datum Abgeschickt" ein Datum steht. Bögen, die nur begonnen und dann abgebrochen wurden, haben dort kein Datum — sie fließen in die Übersichts-Statistiken nicht mit ein. Das ist bewusst so: Abgebrochene Bögen enthalten oft nur wenige, teils unvollständige oder zufällig wirkende Angaben (z. B. ein Gründungsjahr „2029"), die die Kennzahlen verzerren würden. Zusätzlich werden Test-Datensätze ausgeschlossen — Bögen, die über den Firmennamen als Anmelde- oder Test-Eintrag erkennbar sind (Muster unten). Wer also im Tab „Übersicht" bei einer Frage „n = 214" liest, weiß: 214 echte Unternehmen haben den Bogen abgeschickt und diese Frage gültig beantwortet. Dasselbe gilt für die Bewertung selbst (Ranking, Scoring): Auch dort zählen ausschließlich abgeschickte Bögen echter Unternehmen. Ein Bogen ohne Absende-Datum wird als „unvollständig" markiert und erhält keinen Rang — selbst wenn alle Pflichtfragen beantwortet wurden. Damit ist sichergestellt, dass Statistik und Bewertung auf exakt derselben Datenbasis beruhen.',
+      'Wichtig für die Zahlenangaben im Tab „Übersicht": Dort werden nur abgeschickte Fragebögen echter Unternehmen gezählt. Ein Fragebogen gilt als abgeschickt, wenn in der Spalte „Datum Abgeschickt" ein Datum steht. Bögen, die nur begonnen und dann abgebrochen wurden, haben dort kein Datum — sie fließen in die Übersichts-Statistiken nicht mit ein. Das ist bewusst so: Abgebrochene Bögen enthalten oft nur wenige, teils unvollständige oder zufällig wirkende Angaben (z. B. ein Gründungsjahr „2029"), die die Kennzahlen verzerren würden. Zusätzlich werden Test-Datensätze ausgeschlossen — Bögen, die über den Firmennamen als Anmelde- oder Test-Eintrag erkennbar sind (Muster unten). Wer also im Tab „Übersicht" bei einer Frage „n = 213" liest, weiß: 213 echte Unternehmen haben den Bogen abgeschickt und diese Frage gültig beantwortet. Dasselbe gilt für die Bewertung selbst (Ranking, Scoring): Auch dort zählen ausschließlich abgeschickte Bögen echter Unternehmen. Ein Bogen ohne Absende-Datum wird als „unvollständig" markiert und erhält keinen Rang — selbst wenn alle Pflichtfragen beantwortet wurden. Damit ist sichergestellt, dass Statistik und Bewertung auf exakt derselben Datenbasis beruhen.',
       'Dieselbe Regel gilt auch für die KI-Auswertung (Reiter „Gesamtergebnis", „Plausibilität" und „Zukunft" sowie die Sonderpreise): Auch dort werden nur abgeschickte Fragebögen echter Unternehmen bewertet. Bögen ohne Absende-Datum und Test-Datensätze werden vorab aussortiert und gar nicht erst an die KI-Jury übergeben. Die KI-Bewertung, das regelbasierte Scoring und die Statistiken beruhen damit auf exakt derselben Datenbasis.',
     ],
     bullets: [
@@ -120,7 +120,7 @@ export function buildLogbook(config: ScoringConfig, result: ScoringResult | null
       'Die Tabelle zeigt je Gestaltungsfeld, wie viele Fragen dazugehören und unter welchen Variablennamen sie im Datensatz geführt werden.',
     ],
     table: {
-      head: ['Gestaltungsfeld', 'Anzahl Items', 'Variablen (new_name)'],
+      head: ['Gestaltungsfeld', 'Anzahl Items', 'Variablen'],
       rows: m1Rows,
     },
   });
@@ -180,7 +180,7 @@ export function buildLogbook(config: ScoringConfig, result: ScoringResult | null
     id: 'rekodierung',
     title: '6. Rekodierungsregeln',
     paragraphs: [
-      'Alle Likert-Antworten werden auf eine 0–100-Skala rekodiert, bevor Mittelwerte gebildet werden. „n.r." („Ist nicht relevant") wird als beantwortet gewertet (zählt für die Vollständigkeit), fließt aber nicht in den Score ein.',
+      'Alle Likert-Antworten werden auf eine 0–100-Skala rekodiert, bevor Mittelwerte gebildet werden. „n.r." („Ist nicht relevant") wird als beantwortet gewertet (zählt für die Vollständigkeit), fließt aber nicht in den Score ein. Fehlende Werte werden nirgends ersetzt: Bei der Aggregation gehen nur vorhandene Antworten ein, die Gewichte werden anteilig hochgerechnet (s. Abschnitte 7 und 8).',
     ],
     table: {
       head: ['Skala', 'Antwortcode', 'Wert (0–100)'],
@@ -227,7 +227,7 @@ export function buildLogbook(config: ScoringConfig, result: ScoringResult | null
       'Modul-2-Score = gewichtetes Mittel der Perzentilränge. Beispiel: Liegt ein Unternehmen beim Umsatzanteil Marktneuheiten auf Rang 80 (Gewicht 22 %) und bei allen übrigen Kennzahlen auf Rang 50, liegt der Score näher an 50 als an 80 — die Gewichte bestimmen, wie stark jede Kennzahl zieht (Gewichte und ihre Begründung s. Abschnitt 4).',
       'Fehlende Indikatoren werden ausgeschlossen; die Gewichte der vorhandenen Indikatoren werden anteilig hochgerechnet, bis sie wieder 100 % ergeben (coveredWeight). Beispiel: Fehlt der EBIT-Anteil Marktneuheiten, verteilt sich sein Gewicht auf die übrigen Kennzahlen — das Unternehmen wird für die fehlende Angabe nicht bestraft.',
       'Firmen ohne Größenklasse (Mitarbeitendenzahl fehlt/ungültig) erhalten keinen Modul-2-Score — es gäbe keine faire Vergleichsgruppe.',
-      'Nur Anzeige, ohne Score-Einfluss: Das M2-Radar im PDF fasst die 9 Indikatoren zu 5 Kategorien zusammen (Marktneuheiten: WIR_01+WIR_02 · Innovative Verbesserungen: WIR_03+WIR_04 · Sortimentsneuheiten: WIR_05+WIR_06 · Unveränderte Produkte: WIR_07+WIR_08 · Patente: PATENTE). Kategorie-Wert = gewichteter Mittelwert der Indikator-Perzentile je Kategorie (Gewichte normiert auf die Kategorie-Summe).',
+      'Nur Anzeige, ohne Score-Einfluss: Das M2-Radar im PDF fasst die 9 Indikatoren zu 5 Kategorien zusammen (Marktneuheiten: WIR_01+WIR_02 · Innovative Verbesserungen: WIR_03+WIR_04 · Sortimentsneuheiten: WIR_05+WIR_06 · Unveränderte Produkte: WIR_07+WIR_08 · Patente: PATENTE). Kategorie-Wert = gewichteter Mittelwert der Indikator-Perzentile je Kategorie (Gewichte normiert auf die Kategorie-Summe; Gewichte und ihre Begründung s. Abschnitt 4).',
       'Nur Anzeige, ohne Score-Einfluss: Benchmarks (Ø Gesamtindex der Klasse als TOP-100-Proxy, Ø der 10 besten Firmen der Klasse als TOP-10-Ø je Modul) werden ausschließlich innerhalb der Größenklasse aus der bewerteten Menge berechnet und dienen im PDF/Bericht nur als Vergleichsgröße.',
     ],
   });
@@ -262,7 +262,7 @@ export function buildLogbook(config: ScoringConfig, result: ScoringResult | null
     id: 'unused',
     title: '10. Nicht verwendete Variablen',
     paragraphs: [
-      `Folgende Variablen gehen NICHT in die Scores ein: ${CONTEXT_VARS.length} Kontextfragen (bewusst außerhalb der 66 M1-Items) und ${KANN_VARS.length} Kann-Felder.`,
+      `Folgende Variablen gehen NICHT in die Scores ein: ${CONTEXT_VARS.length} Kontextfragen (bewusst außerhalb der ${M1_ITEMS.length} score-relevanten M1-Items) und ${KANN_VARS.length} Kann-Felder.`,
       'Zusätzlich können Spalten aus den CSV-Exporten unverändert bleiben, wenn sie keinem new_name im Mapping zugeordnet sind (z. B. System- und Metadaten von LimeSurvey). Diese werden vollständig ignoriert.',
     ],
     table: {
