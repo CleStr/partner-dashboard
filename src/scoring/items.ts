@@ -201,11 +201,11 @@ export const M3_CONTEXT_VARS = ['STR_17', 'STR_18', 'STR_19_SO', 'STR_20', 'STR_
 
 /** Rekodierung STR_21 (5 Wirkungsstufen) — Selbst-Rating für die LLM-Plausibilitätsprüfung. */
 export const STR_21_RECODE: Record<string, number> = {
-  '5': 100, // sehr stark
-  '4': 75,  // stark
-  '3': 50,  // klar erkennbar
-  '2': 25,  // erste Wirkung
-  '1': 0,   // keine Wirkung
+  '5': 100, // sehr starke Wirkung
+  '4': 75,  // starke Wirkung
+  '3': 50,  // klare Wirkung
+  '2': 25,  // erkennbare Wirkung (einzelner Einsatzbereich)
+  '1': 0,   // erste Wirkung (eng/intern)
 };
 
 // ---------------------------------------------------------------------------

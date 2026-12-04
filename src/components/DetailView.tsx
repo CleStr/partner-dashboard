@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import * as echarts from 'echarts';
 import type { OverviewEntry } from '../stats';
 import { isLlmEnabled, requestLlmAnalysis } from '../llm';
@@ -22,7 +22,7 @@ export default function DetailView({ entry, onBack }: Props) {
     return () => chart.dispose();
   }, [entry]);
 
-  const chartOption = buildChartOption(entry);
+  const chartOption = useMemo(() => buildChartOption(entry), [entry]);
 
   const runLlm = async () => {
     setLlmBusy(true);
@@ -191,8 +191,8 @@ function StatsTable({ stats }: { stats: OverviewEntry['stats'] }) {
   return (
     <table className="stats-table">
       <tbody>
-        {rows.map(([k, v]) => (
-          <tr key={k}>
+        {rows.map(([k, v], i) => (
+          <tr key={`${k}-${i}`}>
             <td>{k}</td>
             <td>{v}</td>
           </tr>

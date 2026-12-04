@@ -792,8 +792,8 @@ describe('Abnahmekriterien (§12)', () => {
     expect(val3('Sehr starke Wirkung mit unternehmensweit oder strategisch hoher Bedeutung')).toBe(100);
     expect(val3('Starke Wirkung über mehrere Bereiche, Kundengruppen oder Prozesse hinweg')).toBe(75);
     expect(val3('Klare Wirkung in einem relevanten Geschäfts- oder Organisationsbereich')).toBe(50);
-    expect(val3('Erste Wirkung in einem engen oder internen Rahmen erkennbar')).toBe(25);
-    expect(val3('Erkennbare Wirkung in einem einzelnen, klar abgegrenzten Einsatzbereich')).toBe(0);
+    expect(val3('Erste Wirkung in einem engen oder internen Rahmen erkennbar')).toBe(0);
+    expect(val3('Erkennbare Wirkung in einem einzelnen, klar abgegrenzten Einsatzbereich')).toBe(25);
     // Codes weiterhin gültig
     expect(val3('5')).toBe(100);
     expect(val3('1')).toBe(0);

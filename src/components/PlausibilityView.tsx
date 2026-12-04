@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { DataRow } from '../rulebased';
 import { query } from '../duckdb';
 import { rowValue, type MappingStore } from '../mapping';
+import { cleanRaw } from '../scoring/recoding';
 import { STR21_LEVEL_LABELS, STR21_ORDER } from '../constants';
 import { LLM_PROVIDER } from '../normalize';
 import { isLlmEnabled, LLM_DEFAULTS } from '../llm';
@@ -116,7 +117,7 @@ export default function PlausibilityView({ store, overallResult }: Props) {
     let cancelled = false;
     (async () => {
       try {
-        const rows = await query<DataRow>('SELECT * FROM responses');
+        const rows = await query<DataRow>('SELECT * FROM responses ORDER BY rowid');
         if (cancelled) return;
         const fallIdCol = store.originalByNewName('SYS_01');
         const companyCol = store.originalByNewName('UNN_01');
@@ -127,7 +128,9 @@ export default function PlausibilityView({ store, overallResult }: Props) {
         if (cancelled) return;
         const loaded: PlausibilityCase[] = [];
         for (const row of rows) {
-          const fallId = (rowValue(row, fallIdCol ?? '') ?? '').trim();
+          // Gleiche Normalisierung wie overall.ts/scoring: cleanRaw entfernt
+          // Zero-Width-Zeichen, damit case_key mit compute.ts übereinstimmt.
+          const fallId = cleanRaw(rowValue(row, fallIdCol ?? '')) ?? '';
           if (!fallId) continue;
           // Nutzer-Entscheidung: Nur abgeschickte Fragebögen echter
           // Unternehmen bewerten (keine Test-Datensätze, keine Entwürfe).
@@ -149,6 +152,10 @@ export default function PlausibilityView({ store, overallResult }: Props) {
             str21_level: str21Level,
             str21_label: str21Level !== null ? STR21_LEVEL_LABELS[str21Level] ?? '' : '',
             suggested_label: '',
+            // Anzeige-Flag grob per fall_id (Port aus app.py): Der eigentliche
+            // Cache-Schlüssel ist content-basiert (llmCacheKey) und bleibt bei
+            // kollidierenden Fall-IDs präzise; nach einer Bewertung oder dem
+            // Sync mit der Gesamtauswertung wird das Flag per case_key korrekt.
             cached: cachedIds.has(fallId),
             llm_cached: cachedIds.has(fallId),
             str22_text: str22Text,
@@ -246,22 +253,28 @@ export default function PlausibilityView({ store, overallResult }: Props) {
     setRunning(true);
     setProgress({ pct: 0, text: `Bewerte Fall ${fallId} …`, count: '' });
     try {
-      const target = cases.find((c) => c.fall_id === fallId);
-      if (!target) {
+      // Bei kombiniertem Import (alter + neuer Fragebogen) kann dieselbe
+      // Fall-ID in mehreren Quelldateien vorkommen — alle Treffer bewerten,
+      // nicht nur den ersten (Fall-Identität ist case_key, nicht fall_id).
+      const targets = cases.filter((c) => c.fall_id === fallId);
+      if (targets.length === 0) {
         setProgress({ pct: 0, text: `Fall ${fallId} nicht gefunden.`, count: '' });
         return;
       }
-      const result = await evaluatePlausibilityLlm(
-        fallId,
-        target.company,
-        rowValue(target.row, store.originalByNewName('STR_21') ?? ''),
-        rowValue(target.row, store.originalByNewName('STR_22') ?? ''),
-        target.row,
-        store,
-      );
-      const updated = applyEvaluation(target.case_key, result);
+      let updated = casesRef.current;
+      for (const target of targets) {
+        const result = await evaluatePlausibilityLlm(
+          fallId,
+          target.company,
+          rowValue(target.row, store.originalByNewName('STR_21') ?? ''),
+          rowValue(target.row, store.originalByNewName('STR_22') ?? ''),
+          target.row,
+          store,
+        );
+        updated = applyEvaluation(target.case_key, result);
+      }
       setMeta((m) => ({ ...m, verdict_counts: countVerdicts(updated) }));
-      setProgress({ pct: 100, text: 'Einzeltest abgeschlossen.', count: '1 / 1 (100%)' });
+      setProgress({ pct: 100, text: 'Einzeltest abgeschlossen.', count: `${targets.length} / ${targets.length} (100%)` });
     } catch (err) {
       setProgress({ pct: 0, text: `Fehler: ${err instanceof Error ? err.message : String(err)}`, count: '' });
     } finally {

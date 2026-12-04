@@ -212,13 +212,13 @@ export function recodeM3(raw: string | null | undefined): AnswerState {
   return { kind: 'invalid', raw: s };
 }
 
-/** STR_21: Antwort-Labels → LimeSurvey-Codes (5=sehr stark … 1=keine Wirkung). */
+/** STR_21: Antwort-Labels → LimeSurvey-Codes (aufsteigend: 1=erste Wirkung … 5=sehr stark). */
 const STR_21_LABEL_TO_CODE: Record<string, string> = {
   'Sehr starke Wirkung mit unternehmensweit oder strategisch hoher Bedeutung': '5',
   'Starke Wirkung über mehrere Bereiche, Kundengruppen oder Prozesse hinweg': '4',
   'Klare Wirkung in einem relevanten Geschäfts- oder Organisationsbereich': '3',
-  'Erste Wirkung in einem engen oder internen Rahmen erkennbar': '2',
-  'Erkennbare Wirkung in einem einzelnen, klar abgegrenzten Einsatzbereich': '1',
+  'Erkennbare Wirkung in einem einzelnen, klar abgegrenzten Einsatzbereich': '2',
+  'Erste Wirkung in einem engen oder internen Rahmen erkennbar': '1',
 };
 
 // ---------------------------------------------------------------------------

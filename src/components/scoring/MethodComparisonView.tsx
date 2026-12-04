@@ -1,7 +1,7 @@
 /**
  * Ansicht D — Methodenvergleich (§9D).
  *
- * M1-A/B/C, drei Gesamtmodelle, Rangkorrelationen (Spearman),
+ * M1-A/B, drei Gesamtmodelle, Rangkorrelationen (Spearman),
  * Rangverschiebungen, Top-10/Top-100-Veränderung je Größenklasse.
  */
 
@@ -121,6 +121,7 @@ export default function MethodComparisonView({ result }: Props) {
   const m1ab = useMemo(() => {
     return companies
       .map((c) => ({
+        id: c.record.id,
         name: c.record.name,
         a: c.m1?.scoreA ?? null,
         b: c.m1?.scoreB ?? null,
@@ -144,7 +145,6 @@ export default function MethodComparisonView({ result }: Props) {
         <div className="card-desc">
           Vergleich der Aggregations- und Gewichtungsalternativen (§3). Das aktive Modell ist{' '}
           <strong>{activeWeightModel(result.config).label}</strong> (Arbeitsvorschlag).
-          M1-C ist explorativ und geht nicht in den Index ein.
         </div>
       </div>
 
@@ -223,52 +223,14 @@ export default function MethodComparisonView({ result }: Props) {
             <tr><th>Firma</th><th className="num">M1-A</th><th className="num">M1-B</th><th className="num">Δ</th></tr>
           </thead>
           <tbody>
-            {m1ab.sort((a, b) => Math.abs(b.diff ?? 0) - Math.abs(a.diff ?? 0)).map((r) => (
-              <tr key={r.name}>
+            {[...m1ab].sort((a, b) => Math.abs(b.diff ?? 0) - Math.abs(a.diff ?? 0)).map((r) => (
+              <tr key={r.id}>
                 <td>{r.name ?? '(ohne Namen)'}</td>
                 <td className="num">{r.a !== null ? fmtPct(r.a) : '–'}</td>
                 <td className="num">{r.b !== null ? fmtPct(r.b) : '–'}</td>
                 <td className={`num ${(r.diff ?? 0) < 0 ? 'sc-neg' : ''}`}>{r.diff !== null ? `${r.diff >= 0 ? '+' : ''}${fmtNum(r.diff, 1)}` : '–'}</td>
               </tr>
             ))}
-          </tbody>
-        </table>
-      </div>
-
-      <div className="card">
-        <div className="card-kicker">Methodenvergleich</div>
-        <div className="card-header">M1-C (explorativ) — Verteilungskennzahlen je Firma</div>
-        <div className="card-desc">
-          Varianz, Standardabweichung, Schiefe, Cronbachs α und Item-Rest-Korrelationen dienen der
-          Methodenentwicklung und gehen nicht in den Index ein.
-        </div>
-        <table className="sc-table overview">
-          <thead>
-            <tr>
-              <th>Firma</th>
-              <th className="num">GF-Varianz</th>
-              <th className="num">GF-SD</th>
-              <th className="num">Schiefe</th>
-              <th className="num">Cronbachs α</th>
-              <th className="num">Ø Item-Rest-r</th>
-            </tr>
-          </thead>
-          <tbody>
-            {companies.map((c) => {
-              const s = c.m1?.scoreC ?? null;
-              const irc = s ? [...s.itemRestCorrelations.values()] : [];
-              const avgIrc = irc.length > 0 ? irc.reduce((a, b) => a + b, 0) / irc.length : null;
-              return (
-                <tr key={c.record.id}>
-                  <td>{c.record.name ?? '(ohne Namen)'}</td>
-                  <td className="num">{s ? fmtNum(s.variance, 1) : '–'}</td>
-                  <td className="num">{s ? fmtNum(s.sd, 1) : '–'}</td>
-                  <td className="num">{s && s.skewness !== null ? fmtNum(s.skewness, 2) : '–'}</td>
-                  <td className="num">{s && s.cronbachsAlpha !== null ? fmtNum(s.cronbachsAlpha, 2) : '–'}</td>
-                  <td className="num">{avgIrc !== null ? fmtNum(avgIrc, 2) : '–'}</td>
-                </tr>
-              );
-            })}
           </tbody>
         </table>
       </div>

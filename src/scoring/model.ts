@@ -85,21 +85,6 @@ export interface M1Result {
   scoreA: number | null;
   /** M1-B: Items gleichgewichtet (66er Mittelwert) */
   scoreB: number | null;
-  /** M1-C: varianzbasierte Kennzahlen (Exploration, keine Gewichtsänderung) */
-  scoreC: M1CStats | null;
-}
-
-export interface M1CStats {
-  /** Varianz der GF-Mittelwerte */
-  variance: number;
-  /** Standardabweichung */
-  sd: number;
-  /** Schiefe der Itemwerte (Rohwerte 0–100) */
-  skewness: number;
-  /** Trennschärfen (Item-Rest-Korrelation) je Item */
-  itemRestCorrelations: Map<string, number>;
-  /** Cronbachs Alpha über alle gültigen Items */
-  cronbachsAlpha: number | null;
 }
 
 export interface M2IndicatorResult {

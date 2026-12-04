@@ -1131,7 +1131,7 @@ function pageM2(ctx: PageContext, company: ScoredCompany, bench: ClassBenchmark 
   drawFooter(ctx, 21, 'Innovationsanalyse', footerRight(name));
 }
 
-/** S. 18: TOP-Innovation. */
+/** S. 22: TOP-Innovation. */
 function pageTopInnovation(ctx: PageContext, company: ScoredCompany, nctx: NarrativeContext): void {
   const name = companyName(company);
   drawKicker(ctx, 'Innovationsanalyse');
@@ -1158,7 +1158,7 @@ function pageTopInnovation(ctx: PageContext, company: ScoredCompany, nctx: Narra
   drawFooter(ctx, 22, 'Innovationsanalyse', footerRight(name));
 }
 
-/** S. 19: Entwicklungspotenziale. */
+/** S. 23: Entwicklungspotenziale. */
 function pagePotentials(ctx: PageContext, company: ScoredCompany, nctx: NarrativeContext): void {
   const name = companyName(company);
   drawKicker(ctx, 'Innovationsanalyse');
@@ -1170,7 +1170,7 @@ function pagePotentials(ctx: PageContext, company: ScoredCompany, nctx: Narrativ
   drawFooter(ctx, 23, 'Innovationsanalyse', footerRight(name));
 }
 
-/** S. 20: Kontakt + Disclaimer. */
+/** S. 24: Kontakt + Disclaimer. */
 function pageContact(ctx: PageContext, company: ScoredCompany, createdAt: Date): void {
   const name = companyName(company);
   drawKicker(ctx, REPORT_TITLE);
@@ -1262,8 +1262,7 @@ function pageContact(ctx: PageContext, company: ScoredCompany, createdAt: Date):
   drawFooter(ctx, 24, REPORT_TITLE, footerRight(name));
 }
 
-/** S. 25: Rückseite (dunkel, statisch). */
-/** S. 25: Rückseite (Vorlage S. 18: grüne Box + Logos gebacken, nur Text). */
+/** S. 25: Rückseite (dunkel, statisch; grüne Box + Logos gebacken, nur Text). */
 async function pageBack(ctx: PageContext, assets: ReportAssets | null): Promise<void> {
   const { page, fonts } = ctx;
   let bgDrawn = false;

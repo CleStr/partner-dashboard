@@ -187,9 +187,9 @@ export interface SizeClass {
 }
 
 export const SIZE_CLASSES: SizeClass[] = [
-  { key: 'klein', label: 'Kleine Unternehmen', desc: 'bis einschließlich 49 Beschäftigte', min: 0, max: 49 },
-  { key: 'mittel', label: 'Mittlere Unternehmen', desc: 'bis einschließlich 249 Beschäftigte', min: 50, max: 249 },
-  { key: 'gross', label: 'Großunternehmen', desc: 'ab einschließlich 250 Beschäftigte', min: 250, max: 1_000_000_000 },
+  { key: 'A', label: 'Klasse A (bis 50 Beschäftigte)', desc: 'bis einschließlich 50 Beschäftigte', min: 0, max: 50 },
+  { key: 'B', label: 'Klasse B (51–200)', desc: '51 bis einschließlich 200 Beschäftigte', min: 51, max: 200 },
+  { key: 'C', label: 'Klasse C (>200)', desc: 'mehr als 200 Beschäftigte', min: 201, max: 1_000_000_000 },
 ];
 
 /** Liefert die Liste der gefundenen Schlüsselwörter (case-insensitive, Substring). */

@@ -286,11 +286,13 @@ export async function describeCategorical(
 
 export async function describeOrdinal(col: string): Promise<OrdinalStats> {
   const base = await describeCategorical(col, 1000);
-  // Likert-Codierung für mean/std — client-seitig über die Kategorien
+  // Likert-Codierung für mean/std — client-seitig über die Kategorien.
+  // Code 6 („ist nicht relevant") fließt NICHT in mean/std ein,
+  // sondern wird nur in den Kategorien gezählt.
   const numeric: number[] = [];
   for (const cat of base.categories) {
     const code = likertCode(cat.value);
-    if (code !== undefined) numeric.push(...Array(cat.count).fill(code));
+    if (code !== undefined && code !== 6) numeric.push(...Array(cat.count).fill(code));
   }
   if (numeric.length === 0) {
     return { ...base, mean: null, std: null };
@@ -474,31 +476,7 @@ export async function buildOverview(
   return entries;
 }
 
-/** Kreuztabelle: Häufigkeiten von rowVar (Zeilen) x colVar (Spalten). */
-export async function crosstab(
-  rowVar: string,
-  colVar: string
-): Promise<{ rows: string[]; cols: string[]; matrix: number[][] }> {
-  const r = ident(rowVar);
-  const c = ident(colVar);
-  const rows = await query<{ row: string; col: string; n: number }>(
-    `SELECT COALESCE(${r}, '(leer)') AS row,
-            COALESCE(${c}, '(leer)') AS col,
-            COUNT(*)::INT AS n
-     FROM responses
-     GROUP BY 1, 2
-     ORDER BY 1, 2`
-  );
-  const rowKeys = [...new Set(rows.map((x) => x.row))];
-  const colKeys = [...new Set(rows.map((x) => x.col))];
-  const matrix = rowKeys.map(() => colKeys.map(() => 0));
-  rows.forEach((x) => {
-    const i = rowKeys.indexOf(x.row);
-    const j = colKeys.indexOf(x.col);
-    matrix[i][j] = Number(x.n);
-  });
-  return { rows: rowKeys, cols: colKeys, matrix };
-}
+/** Zeitreihe: Anzahl Antworten pro Tag/Monat. */
 
 /** Zeitreihe: Anzahl Antworten pro Tag/Monat. */
 export async function timeseries(

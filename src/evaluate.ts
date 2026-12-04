@@ -92,28 +92,44 @@ function openCacheDb(): Promise<IDBDatabase> {
   });
 }
 
-async function loadLlmCache(): Promise<Map<string, CacheEntry>> {
-  try {
-    const db = await openCacheDb();
-    return await new Promise<Map<string, CacheEntry>>((resolve, reject) => {
-      const tx = db.transaction(CACHE_STORE_NAME, 'readonly');
-      const store = tx.objectStore(CACHE_STORE_NAME);
-      const all = store.getAll();
-      all.onsuccess = () => {
-        const map = new Map<string, CacheEntry>();
-        for (const entry of all.result as Array<CacheEntry & { cache_key: string }>) {
-          map.set(entry.cache_key, entry);
-        }
-        resolve(map);
-      };
-      all.onerror = () => reject(all.error);
+async function loadLlmCacheFromDb(): Promise<Map<string, CacheEntry>> {
+  const db = await openCacheDb();
+  return await new Promise<Map<string, CacheEntry>>((resolve, reject) => {
+    const tx = db.transaction(CACHE_STORE_NAME, 'readonly');
+    const store = tx.objectStore(CACHE_STORE_NAME);
+    const all = store.getAll();
+    all.onsuccess = () => {
+      const map = new Map<string, CacheEntry>();
+      for (const entry of all.result as Array<CacheEntry & { cache_key: string }>) {
+        map.set(entry.cache_key, entry);
+      }
+      resolve(map);
+    };
+    all.onerror = () => reject(all.error);
+  });
+}
+
+// In-Memory-Spiegel des IndexedDB-Caches: einmal pro Session laden statt
+// pro Fall (evaluatePlausibilityLlm lief sonst je Fall ein getAll() über
+// den kompletten Cache). Bei Load-Fehlern wird nichts memoisiert, damit der
+// nächste Aufruf erneut versucht zu laden.
+let llmCachePromise: Promise<Map<string, CacheEntry>> | null = null;
+
+function loadLlmCache(): Promise<Map<string, CacheEntry>> {
+  if (llmCachePromise === null) {
+    llmCachePromise = loadLlmCacheFromDb().catch(() => {
+      llmCachePromise = null;
+      return new Map<string, CacheEntry>();
     });
-  } catch {
-    return new Map();
   }
+  return llmCachePromise;
 }
 
 async function saveLlmCacheEntry(entry: CacheEntry & { cache_key: string }): Promise<void> {
+  // In-Memory-Spiegel aktuell halten (Parität zu app.py: _llm_cache ist im
+  // Prozess die Quelle, der Disk-Write ist Best-Effort).
+  const cache = await loadLlmCache();
+  cache.set(entry.cache_key, entry);
   try {
     const db = await openCacheDb();
     await new Promise<void>((resolve, reject) => {

@@ -5,6 +5,7 @@ import { LLM_PROVIDER } from './normalize';
 import { getEmployeeCount, sizeClass, type DataRow } from './rulebased';
 import { buildJuryUserPrompt, JURY_SYSTEM_PROMPT, type JuryCaseData } from './prompts';
 import { rowValue, MappingStore } from './mapping';
+import { cleanRaw } from './scoring/recoding';
 import {
   FUTURE_AGENDA_SCORE_LABELS,
   SIZE_CLASSES,
@@ -188,20 +189,26 @@ export async function runGesamtergebnis(
   // --- Alle Fälle bewerten ---
   const allCases: OverallCase[] = [];
   const caseRows: DataRow[] = [];
-  for (let idx = 0; idx < relevantRows.length; idx++) {
-    const row = relevantRows[idx];
+  // evalCount zählt nur relevante Zeilen (Fortschritt), während rowIndex über
+  // das VOLLE rows-Array läuft — gleiche Index-Basis wie scoring/compute.ts,
+  // damit row-N-Fallback-Schlüssel beider Seiten identisch bleiben.
+  let evalCount = 0;
+  for (let rowIndex = 0; rowIndex < rows.length; rowIndex++) {
+    const row = rows[rowIndex];
+    if (!isLlmRelevantRow(row, mapping)) continue;
     const fallIdVal = sys01Orig ? rowValue(row, sys01Orig) : undefined;
     const companyVal = unn01Orig ? rowValue(row, unn01Orig) : undefined;
-    const fallId = fallIdVal != null ? String(fallIdVal).trim() : '';
+    const fallId = cleanRaw(fallIdVal) ?? '';
     const company = companyVal != null ? String(companyVal) : '';
     // Quelldatei + Antwort-ID = eindeutiger Fall-Schlüssel (IDs kollidieren
-    // zwischen altem und neuem Fragebogen)
+    // zwischen altem und neuem Fragebogen). Gleicher Aufbau wie in
+    // scoring/compute.ts: cleanRaw-Normalisierung + Index im vollen Array.
     const sourceFile = String(row['__source_file'] ?? 'Unbekannte Datei');
-    const caseKey = `${sourceFile}::${fallId || `row-${idx}`}`;
+    const caseKey = `${sourceFile}::${fallId || `row-${rowIndex}`}`;
     const str21Val = str21Orig ? rowValue(row, str21Orig) : undefined;
     const str22Val = str22Orig ? rowValue(row, str22Orig) : undefined;
 
-    progress.current = idx;
+    progress.current = evalCount;
     progress.current_fall_id = fallId;
     progress.current_company = company;
     report();
@@ -227,7 +234,8 @@ export async function runGesamtergebnis(
     });
     caseRows.push(row);
 
-    progress.n_evaluated = idx + 1;
+    evalCount += 1;
+    progress.n_evaluated = evalCount;
     report();
   }
 
@@ -263,6 +271,19 @@ export async function runGesamtergebnis(
     const thresholdScore = casesInClass[thresholdIdx].innovation_score ?? 0;
     const topWithTies = casesInClass.filter((c) => (c.innovation_score ?? 0) >= thresholdScore);
     justifiedByClass[key] = topWithTies;
+    toJustify.push(...topWithTies);
+  }
+
+  // Fälle mit unbekannter Größenklasse analog behandeln (Top 3 + Ties),
+  // sofern sie einen Innovationsscore haben.
+  const unknownJustified = allCases
+    .filter((c) => c.size_class === 'unbekannt' && c.innovation_score !== null)
+    .sort((a, b) => (b.innovation_score ?? 0) - (a.innovation_score ?? 0));
+  if (unknownJustified.length > 0) {
+    const thresholdIdx = Math.min(2, unknownJustified.length - 1);
+    const thresholdScore = unknownJustified[thresholdIdx].innovation_score ?? 0;
+    const topWithTies = unknownJustified.filter((c) => (c.innovation_score ?? 0) >= thresholdScore);
+    justifiedByClass['unbekannt'] = topWithTies;
     toJustify.push(...topWithTies);
   }
 
@@ -327,6 +348,17 @@ export async function runGesamtergebnis(
       desc: sc.desc,
       n_total: cases.length,
       cases,
+    };
+  }
+
+  // Unbekannte Größenklasse ergänzen — die Schleife oben iteriert nur SIZE_CLASSES.
+  const unknownCases = justifiedByClass['unbekannt'] ?? [];
+  if (unknownCases.length > 0) {
+    justifiedClassData['unbekannt'] = {
+      label: 'Unbekannte Größenklasse',
+      desc: 'Beschäftigtenzahl nicht ermittelbar',
+      n_total: unknownCases.length,
+      cases: unknownCases,
     };
   }
 

@@ -103,6 +103,8 @@ export default function CompanyDetailView({ company, result, benchmarks, onBack 
     if (!radarRef.current || !company.m1) return;
     const chart = echarts.init(radarRef.current);
     const gfLabels = GESTALTUNGSFELDER.map((g) => g.label);
+    // `?? 0`: ECharts-Radar benötigt numerische Werte — ein GF ohne gültige
+    // Items (mean = null) bzw. fehlender Klassen-Benchmark wird als 0 gezeichnet.
     const own = GESTALTUNGSFELDER.map(
       (g) => company.m1?.gfScores.find((x) => x.gf === g.key)?.mean ?? 0
     );

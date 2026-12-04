@@ -260,7 +260,8 @@ export function evaluatePlausibility(
   return result;
 }
 
-/** evaluate_plausibility_extended (app.py 2722–2962): alle Text-Quellen. */
+/** evaluate_plausibility_extended (app.py 2722–2962): alle Text-Quellen.
+ *  Hinweis: STR_17 (kurzer Innovationsname) wird hier nicht geprüft. */
 export function evaluatePlausibilityExtended(
   str21Value: string | null | undefined,
   _str22Text: string | null | undefined,
@@ -622,7 +623,11 @@ export function getEmployeeCount(row: DataRow, mapping: MappingStore): number | 
   return null;
 }
 
-/** _size_class (app.py 3811–3821). */
+/**
+ * _size_class (app.py 3811–3821) — bewusste Abweichung vom app.py-Port:
+ * Klassen A/B/C (A ≤ 50, B 51–200, C > 200 Beschäftigte) analog
+ * sizeClassFromCount (recoding.ts) statt der dortigen Schwellen.
+ */
 export function sizeClass(n: number | null): string {
   if (n === null) return 'unbekannt';
   for (const sc of SIZE_CLASSES) {

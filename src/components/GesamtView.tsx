@@ -89,10 +89,10 @@ function progressPercent(p: OverallProgress): number {
   return 0;
 }
 
-const CLASS_ORDER = ['klein', 'mittel', 'gross'] as const;
-const CLASS_ICONS: Record<string, string> = { klein: '🏭', mittel: '🏢', gross: '🏛️' };
-const SIZE_ORDER = ['klein', 'mittel', 'gross', 'unbekannt'] as const;
-const SIZE_ICONS: Record<string, string> = { klein: '🏭', mittel: '🏢', gross: '🏛️', unbekannt: '❓' };
+const CLASS_ORDER = ['A', 'B', 'C'] as const;
+const CLASS_ICONS: Record<string, string> = { A: '🏭', B: '🏢', C: '🏛️' };
+const SIZE_ORDER = ['A', 'B', 'C', 'unbekannt'] as const;
+const SIZE_ICONS: Record<string, string> = { A: '🏭', B: '🏢', C: '🏛️', unbekannt: '❓' };
 
 export default function GesamtView({ store, run, setRun, scoringResult }: Props) {
   const [rows, setRows] = useState<DataRow[] | null>(null);
@@ -105,7 +105,7 @@ export default function GesamtView({ store, run, setRun, scoringResult }: Props)
     let cancelled = false;
     (async () => {
       try {
-        const loaded = await query<DataRow>('SELECT * FROM responses');
+        const loaded = await query<DataRow>('SELECT * FROM responses ORDER BY rowid');
         if (!cancelled) setRows(loaded);
       } catch (err) {
         if (!cancelled) setLoadError(err instanceof Error ? err.message : String(err));
@@ -121,7 +121,7 @@ export default function GesamtView({ store, run, setRun, scoringResult }: Props)
   useEffect(() => {
     if (!run.result || activeClassTab) return;
     const jbc = run.result.justified_by_class ?? {};
-    const first = CLASS_ORDER.find((k) => jbc[k] && jbc[k].cases.length > 0);
+    const first = [...CLASS_ORDER, 'unbekannt'].find((k) => jbc[k] && jbc[k].cases.length > 0);
     if (first) setActiveClassTab(first);
   }, [run.result, activeClassTab]);
 
@@ -134,7 +134,7 @@ export default function GesamtView({ store, run, setRun, scoringResult }: Props)
       setRun((r) => ({ ...r, result: res }));
       // Erste Größenklasse mit Fällen als aktives Jury-Subreiter wählen.
       const jbc = res.justified_by_class ?? {};
-      const first = CLASS_ORDER.find((k) => jbc[k] && jbc[k].cases.length > 0);
+      const first = [...CLASS_ORDER, 'unbekannt'].find((k) => jbc[k] && jbc[k].cases.length > 0);
       setActiveClassTab(first ?? '');
     } catch (err) {
       setRun((r) => ({ ...r, runError: err instanceof Error ? err.message : String(err) }));
@@ -183,7 +183,7 @@ export default function GesamtView({ store, run, setRun, scoringResult }: Props)
     : '';
 
   const justifiedByClass = result?.justified_by_class ?? {};
-  const classTabs = CLASS_ORDER.filter((k) => justifiedByClass[k] && justifiedByClass[k].cases.length > 0);
+  const classTabs = [...CLASS_ORDER, 'unbekannt'].filter((k) => justifiedByClass[k] && justifiedByClass[k].cases.length > 0);
 
   return (
     <div className="view">
@@ -266,7 +266,7 @@ export default function GesamtView({ store, run, setRun, scoringResult }: Props)
               <div className="card-kicker">Jury</div>
               <div className="card-header">
                 <h2>Jury-Begründungen</h2>
-                <span className="gesamtergebnis-mode-badge">Top 3 pro Größenklasse (inkl. Ties)</span>
+                <span className="gesamtergebnis-mode-badge">{modeLabel}</span>
               </div>
               <div className="jury-subtabs">
                 {classTabs.map((key) => (
@@ -275,7 +275,7 @@ export default function GesamtView({ store, run, setRun, scoringResult }: Props)
                     className={activeClassTab === key ? 'jury-subtab active' : 'jury-subtab'}
                     onClick={() => setActiveClassTab(key)}
                   >
-                    {CLASS_ICONS[key] ?? ''} {justifiedByClass[key].label}{' '}
+                    {(CLASS_ICONS[key] ?? SIZE_ICONS[key] ?? '')} {justifiedByClass[key].label}{' '}
                     <span className="jury-subtab-count">{justifiedByClass[key].cases.length}</span>
                   </button>
                 ))}
@@ -395,7 +395,7 @@ function CompleteResultSection({ result }: { result: ScoringResult }) {
   const ranked = result.ranked;
   const hasLlmM3 = ranked.some((c) => c.m3?.provisionalScore != null);
 
-  // Größenklassen aus den gerankten Firmen ableiten (Reihenfolge klein → gross)
+  // Größenklassen aus den gerankten Firmen ableiten (Reihenfolge A → C)
   const byClass = new Map<string, ScoredCompany[]>();
   for (const c of ranked) {
     const key = c.record.sizeClass ?? 'unbekannt';

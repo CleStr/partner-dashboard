@@ -2,7 +2,7 @@
  * Berechnungs-Pipeline (§13 Punkte 3–5, „stabiler Kern zuerst").
  *
  * rows → records (Test-Ausschluss, Dubletten, Größenklasse, Vollständigkeit)
- *      → M1-A/B/C → M2 (Perzentile je Größenklasse) → M3 (vorläufig)
+ *      → M1-A/B → M2 (Perzentile je Größenklasse) → M3 (vorläufig)
  *      → 3 Gesamtmodelle → Ränge je Größenklasse → Robustheit → Status
  *
  * Alle Berechnungen laufen im RAM (kein Server-Roundtrip).
@@ -13,7 +13,6 @@ import type {
   CompanyStatus,
   GFScore,
   IndexResult,
-  M1CStats,
   M1Result,
   M2IndicatorResult,
   M2Result,
@@ -61,38 +60,6 @@ function rowValue(row: Record<string, string>, originalKey: string | null): stri
 function mean(xs: number[]): number | null {
   if (xs.length === 0) return null;
   return xs.reduce((a, b) => a + b, 0) / xs.length;
-}
-
-function variance(xs: number[]): number {
-  if (xs.length < 2) return 0;
-  const m = xs.reduce((a, b) => a + b, 0) / xs.length;
-  return xs.reduce((acc, x) => acc + (x - m) ** 2, 0) / (xs.length - 1);
-}
-
-function skewness(xs: number[]): number {
-  if (xs.length < 3) return 0;
-  const m = xs.reduce((a, b) => a + b, 0) / xs.length;
-  const s = Math.sqrt(xs.reduce((acc, x) => acc + (x - m) ** 2, 0) / xs.length);
-  if (s === 0) return 0;
-  const m3 = xs.reduce((acc, x) => acc + (x - m) ** 3, 0) / xs.length;
-  return m3 / s ** 3;
-}
-
-function pearson(xs: number[], ys: number[]): number | null {
-  const n = xs.length;
-  if (n < 3) return null;
-  const mx = xs.reduce((a, b) => a + b, 0) / n;
-  const my = ys.reduce((a, b) => a + b, 0) / n;
-  let num = 0;
-  let dx = 0;
-  let dy = 0;
-  for (let i = 0; i < n; i++) {
-    num += (xs[i] - mx) * (ys[i] - my);
-    dx += (xs[i] - mx) ** 2;
-    dy += (ys[i] - my) ** 2;
-  }
-  if (dx === 0 || dy === 0) return null;
-  return num / Math.sqrt(dx * dy);
 }
 
 // ---------------------------------------------------------------------------
@@ -307,53 +274,7 @@ export function computeM1(rec: CompanyRecord): M1Result | null {
   }
   const scoreB = mean(allValid);
 
-  // M1-C: varianzbasierte Kennzahlen (Exploration)
-  const scoreC = computeM1C(rec, gfScores);
-
-  return { gfScores, scoreA, scoreB, scoreC };
-}
-
-function computeM1C(rec: CompanyRecord, gfScores: GFScore[]): M1CStats | null {
-  const gfMeans = gfScores.map((g) => g.mean).filter((m): m is number => m !== null);
-  if (gfMeans.length < 2) return null;
-
-  const itemValues: { name: string; value: number }[] = [];
-  for (const item of M1_ITEMS) {
-    const st = rec.m1Answers.get(item.newName);
-    if (st && st.kind === 'valid') itemValues.push({ name: item.newName, value: st.value });
-  }
-  if (itemValues.length < 3) return null;
-
-  // Item-Rest-Korrelationen
-  const itemRest = new Map<string, number>();
-  for (const item of itemValues) {
-    const rest = itemValues.filter((x) => x.name !== item.name).map((x) => x.value);
-    const r = pearson(
-      itemValues.filter((x) => x.name === item.name).map((x) => x.value),
-      rest
-    );
-    if (r !== null) itemRest.set(item.name, r);
-  }
-
-  // Cronbachs Alpha (über gültige Items, listwise)
-  const k = itemValues.length;
-  const itemVars: number[] = [];
-  const totalVar = variance(itemValues.map((x) => x.value));
-  for (const item of itemValues) {
-    const v = variance(itemValues.filter((x) => x.name === item.name).map((x) => x.value));
-    itemVars.push(v);
-  }
-  const sumItemVars = itemVars.reduce((a, b) => a + b, 0);
-  const alpha = totalVar > 0 ? (k / (k - 1)) * (1 - sumItemVars / totalVar) : null;
-
-  const v = variance(gfMeans);
-  return {
-    variance: v,
-    sd: Math.sqrt(v),
-    skewness: skewness(itemValues.map((x) => x.value)),
-    itemRestCorrelations: itemRest,
-    cronbachsAlpha: alpha,
-  };
+  return { gfScores, scoreA, scoreB };
 }
 
 // ---------------------------------------------------------------------------

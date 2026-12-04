@@ -113,9 +113,8 @@ function checkRanges(rec: CompanyRecord): PlausibilityFinding[] {
 // ---------------------------------------------------------------------------
 
 /**
- * Prüft, ob die Top-Innovation (STR_21/4.16) mit dem Beschreibungstext
- * (4.17) konsistent ist und das Einführungsjahr im Zeitraum liegt.
- * Hinweis: Textanalyse ist heuristisch; Befunde sind Review-Hinweise.
+ * Prüft, ob das Einführungsjahr (STR_22) im plausiblen Zeitraum liegt.
+ * Hinweis: Heuristische Jahresprüfung; Befunde sind Review-Hinweise.
  */
 function checkTopInnovation(
   rec: CompanyRecord,
@@ -256,32 +255,6 @@ export function detectOutliersIQR(
         value: v.value,
         method: 'IQR',
         bounds: `[${lo.toFixed(1)}, ${hi.toFixed(1)}]`,
-      });
-    }
-  }
-  return reports;
-}
-
-/** MAD-Ausreißer (robust, §7.6): |wert − median| > 3 × MAD. */
-export function detectOutliersMAD(
-  values: { companyId: string; value: number }[],
-  variable: string
-): OutlierReport[] {
-  if (values.length < 4) return [];
-  const sorted = values.map((v) => v.value).sort((a, b) => a - b);
-  const median = sorted[Math.floor(sorted.length / 2)];
-  const absDev = sorted.map((x) => Math.abs(x - median)).sort((a, b) => a - b);
-  const mad = absDev[Math.floor(absDev.length / 2)];
-  if (mad === 0) return [];
-  const reports: OutlierReport[] = [];
-  for (const v of values) {
-    if (Math.abs(v.value - median) > 3 * mad) {
-      reports.push({
-        companyId: v.companyId,
-        variable,
-        value: v.value,
-        method: 'MAD',
-        bounds: `median ${median}, 3×MAD = ${(3 * mad).toFixed(1)}`,
       });
     }
   }

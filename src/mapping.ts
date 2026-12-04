@@ -187,6 +187,8 @@ export class MappingStore {
 }
 
 // Likert- und Skalen-Codierung, portiert aus app.py describe_ordinal.
+// Reihenfolge invertiert zum Scoring ('trifft voll zu' = 1 = höchste Zustimmung):
+// konsistent innerhalb der Deskriptivstatistik (1:1-Port aus app.py).
 export const ORDER_MAP: Record<string, number> = {
   'trifft voll zu': 1,
   'trifft eher zu': 2,

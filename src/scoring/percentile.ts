@@ -60,13 +60,3 @@ export function percentileRanks(entries: PercentileEntry[], inverse = false): Pe
 
   return { ranks, n, formula };
 }
-
-/** Perzentilrang einer einzelnen Firma (für Drill-down, §11). */
-export function percentileOf(
-  entry: PercentileEntry,
-  allEntries: PercentileEntry[],
-  inverse = false
-): number | null {
-  const res = percentileRanks(allEntries, inverse);
-  return res.ranks.get(entry.id) ?? null;
-}
