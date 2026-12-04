@@ -63,6 +63,7 @@ export function paramStatusLabel(s: string): string {
   switch (s) {
     case 'beschlossen': return 'beschlossen';
     case 'arbeitsvorschlag': return 'Arbeitsvorschlag';
+    case 'umgesetzt': return 'umgesetzt';
     case 'offen': return 'noch festzulegen';
     default: return s;
   }

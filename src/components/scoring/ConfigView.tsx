@@ -1,7 +1,7 @@
 /**
  * Ansicht F — Konfiguration (§9F, §13).
  *
- * Alle Parameter mit Status (beschlossen / Arbeitsvorschlag / offen),
+ * Alle Parameter mit Status (beschlossen / Arbeitsvorschlag / umgesetzt / offen),
  * versionierte Änderungen via applyConfigChange, offene Entscheidungen
  * ausdrücklich als „noch festzulegen" gekennzeichnet (nie als beschlossen).
  */
@@ -30,6 +30,7 @@ interface Props {
 const STATUS_CLASS: Record<string, string> = {
   beschlossen: 'sc-status sc-status--ok',
   arbeitsvorschlag: 'sc-status sc-status--warn',
+  umgesetzt: 'sc-status sc-status--ok',
   offen: 'sc-status sc-status--err',
 };
 
@@ -146,7 +147,7 @@ export default function ConfigView({ config, onConfigChange, scoringResult = nul
         </table>
         <p className="small sc-footnote">
           Fehlende Werte bleiben ausgeschlossen; der Score normalisiert auf die gedeckten Gewichte
-          (coveredWeight). Gewichte sind Arbeitsvorschlag — finale Festlegung steht aus.
+          (coveredWeight). Gewichte sind Arbeitsvorschlag — finale Festlegung steht aus; ausgenommen sind als „umgesetzt" entschiedene Parameter (aktuell: Patente 5 %, Entscheidung 1a).
         </p>
       </div>
 

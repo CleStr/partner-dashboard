@@ -130,7 +130,7 @@ export function buildLogbook(config: ScoringConfig, result: ScoringResult | null
     title: '4. Modul 2 — verwendete Variablen (Wirkungsindikatoren)',
     paragraphs: [
       'Modul 2 misst den wirtschaftlich fassbaren Innovationserfolg mit neun Kennzahlen: Anteile von Umsatz und Gewinn (EBIT), die auf neue bzw. unveränderte Produkte entfallen, sowie die Zahl der Patente. Umsatz- und Gewinnanteile werden direkt in Prozent abgefragt; die Patentzahl ist der Durchschnitt der verfügbaren Jahreswerte 2023–2025 (WIR_14_2023, WIR_15_2024, WIR_16_2025); fehlen diese, dient die ältere Angabe WIR_13 als Ersatz („A2"/„Nein" → 0 Patente).',
-      'Warum diese Gewichte? Die Gewichte sind ein Arbeitsvorschlag aus der Projektspezifikation (§5) und fachlich noch nicht final bestätigt. Sie folgen einer klaren Logik in vier Schritten:',
+      'Warum diese Gewichte? Die Gewichte sind ein Arbeitsvorschlag aus der Projektspezifikation (§5) und fachlich noch nicht final bestätigt — Ausnahme: Das Patent-Gewicht (5 %) ist per Entscheidung 1a (Anne, 2026-12-02) beschlossen. Sie folgen einer klaren Logik in vier Schritten:',
       'Schritt 1 — Innovationstiefe: Je tiefer die Innovation, desto höher das Gewicht. Echte Marktneuheiten (Produkte, die es am Markt so noch nicht gab) zählen zusammen 40 % (22 % Umsatz + 18 % EBIT). Innovative Verbesserungen bestehender Produkte folgen mit 27 % (15 % + 12 %). Sortimentsneuheiten — Produkte, die am Markt bereits bekannt sind, aber für das Unternehmen neu — erhalten 18 % (10 % + 8 %). Der Anteil unveränderter Produkte wird mit zusammen 10 % invers bewertet: Er kann den Score abschwächen, aber nicht steigern. Patente erhalten 5 %.',
       'Schritt 2 — Umsatz vor Gewinn: Innerhalb jedes Paares wiegt der Umsatzanteil stets etwas höher als der zugehörige EBIT-Anteil (22/18, 15/12, 10/8). Grund: Umsatzanteile werden in Befragungen zuverlässiger berichtet als Gewinnanteile, die stärker schwanken.',
       'Schritt 3 — Absicherung statt Belohnung: Die unveränderten Produkte (WIR_07/WIR_08) sind invers geschaltet: Ein niedriger Rohwert ergibt einen besseren Rang. Ein hoher Anteil schwächt den Score ab — ein niedriger Anteil bringt aber keinen Bonus. So wird verhindert, dass Unternehmen mit einem ohnehin stabilen Alt-Sortiment künstlich besser dastehen.',
@@ -180,24 +180,26 @@ export function buildLogbook(config: ScoringConfig, result: ScoringResult | null
     id: 'rekodierung',
     title: '6. Rekodierungsregeln',
     paragraphs: [
-      'Alle Likert-Antworten werden auf eine 0–100-Skala rekodiert, bevor Mittelwerte gebildet werden. „n.r." („Ist nicht relevant") wird als beantwortet gewertet (zählt für die Vollständigkeit), fließt aber nicht in den Score ein. Fehlende Werte werden nirgends ersetzt: Bei der Aggregation gehen nur vorhandene Antworten ein, die Gewichte werden anteilig hochgerechnet (s. Abschnitte 7 und 8).',
+      'Die Rekodierung gilt je Fragetyp — Likert-Skalen (likert5, likert5_entwicklung), Binärfragen (binary) und Prozentangaben. Alle Likert-Antworten werden auf eine 0–100-Skala rekodiert, bevor Mittelwerte gebildet werden; die Zuordnung ist in beide Richtungen lesbar: 100 = „5", 75 = „4", 50 = „3", 25 = „2", 0 = „1" (likert5_entwicklung entsprechend: 100 = „5", 75 = „4", 25 = „3", 0 = „2"; Code 1 = „n.r."). „n.r." („Ist nicht relevant") wird als beantwortet gewertet (zählt für die Vollständigkeit), fließt aber nicht in den Score ein. Fehlende Werte werden nirgends ersetzt: Bei der Aggregation gehen nur vorhandene Antworten ein, die Gewichte werden anteilig auf 100 % hochgerechnet (s. Abschnitte 7 und 8).',
     ],
     table: {
       head: ['Skala', 'Antwortcode', 'Wert (0–100)'],
       rows: [
         ...Object.entries(LIKERT5_RECODE)
           .sort((a, b) => Number(b[0]) - Number(a[0]))
-          .map(([k, v]) => ['likert5 (Standard)', `Code ${k}`, String(v)]),
+          .map(([k, v]) => ['Likert — likert5 (Standard)', `Code ${k}`, String(v)]),
         ...Object.entries(LIKERT5_ENTWICKLUNG_RECODE)
           .sort((a, b) => Number(b[0]) - Number(a[0]))
-          .map(([k, v]) => ['likert5_entwicklung', `Code ${k}`, String(v)]),
+          .map(([k, v]) => ['Likert — likert5_entwicklung', `Code ${k}`, String(v)]),
       ],
     },
     bullets: [
-      'likert5_entwicklung: Code 1 = „n.r." (kein Score-Wert); Code 3 („eher weniger") → 25 statt 50.',
-      'binary: Ja → 100, Nein → 0.',
-      'Mitarbeitendenzahl (UNN_06): Text wird bereinigt (Punkte, „ca.", „ca", „Mitarbeiter"-Suffixe, Bereichsangaben „X–Y" → Mittelwert, „über X" → X+1); Größenklasse A ≤ 50, B 51–200, C > 200.',
-      'Prozentangaben: Komma → Punkt, „%"-Suffix entfernt; Werte außerhalb 0–100 werden NICHT automatisch gelöscht, sondern als Plausibilitätsbefund (P2) markiert.',
+      'Likert — likert5_entwicklung: Code 1 = „n.r." (kein Score-Wert); Code 3 („eher weniger") → 25 statt 50.',
+      'Binär — binary: Ja → 100, Nein → 0.',
+      'Prozent — Prozentangaben: Komma → Punkt, „%"-Suffix entfernt; Werte außerhalb 0–100 werden NICHT automatisch gelöscht, sondern als Plausibilitätsbefund (P2) markiert.',
+      'Sonderfall Mitarbeitendenzahl (UNN_06): Text wird bereinigt (Punkte, „ca.", „ca", „Mitarbeiter"-Suffixe, Bereichsangaben „X–Y" → Mittelwert, „über X" → X+1); Größenklasse A ≤ 50, B 51–200, C > 200.',
+      'Fehlende Werte (alle Fragetypen): keine Imputation — es werden nur vorhandene Antworten gemittelt, die Gewichte werden anteilig auf 100 % hochgerechnet (s. Abschnitte 7 und 8).',
+      'Status: arbeitsvorschlag — die Regeln sind im Dashboard aktiv; das Schema je Fragetyp wird mit den Kolleginnen weiter verfeinert, Rückmeldungen sind ausdrücklich erwünscht.',
     ],
   });
 
@@ -211,6 +213,7 @@ export function buildLogbook(config: ScoringConfig, result: ScoringResult | null
     bullets: [
       'Je Gestaltungsfeld: Mittelwert der gültigen Items (n.r. ausgeschlossen, Nenner = Anzahl gültiger Items). Einfach gesagt: Der Score eines Themenfelds ist der Durchschnitt der dort beantworteten Fragen.',
       `Score A (primär): Mittelwert der ${GESTALTUNGSFELDER.length} Gestaltungsfeld-Mittel — NUR wenn ALLE ${GESTALTUNGSFELDER.length} Gestaltungsfelder mindestens ein gültiges Item haben (Anker-Regel). Fehlt ein GF, ist Score A null. Grund: Ein Innovationskultur-Score, bei dem ein ganzes Themenfeld fehlt, wäre ein unvollständiges Gesamtbild — deshalb wird er gar nicht erst berechnet.`,
+      `Entscheidung 3 (bestätigt von Anne, 2026-12-02): Der Modul-1-Score ist ausdrücklich der Mittelwert der ${GESTALTUNGSFELDER.length} Gestaltungsfeld-Mittel, die alle gleich zählen — nicht der Mittelwert aller Fragen. Folge: Eine einzelne Frage in einem fragenreichen Feld zählt weniger als eine Frage in einem fragenarmen Feld.`,
       'Score B (explorativ): Mittelwert über alle gültigen Items (unabhängig von GF-Abdeckung) — nur zum Vergleich, nicht für das Ranking.',
       'Score C (explorativ): statistische Kennzahlen je Gestaltungsfeld — wie stark die Antworten streuen (Varianz), ob sie einseitig verteilt sind (Schiefe), wie stark jede einzelne Frage mit den übrigen Fragen des Feldes zusammenhängt (Item-Rest-Korrelation) und ob die Fragen eines Feldes insgesamt ein konsistentes Thema messen (Cronbachs Alpha, eine gängige Prüfgröße für Fragebögen). Diese Werte dienen ausschließlich der Methodenprüfung („Messen unsere Fragen zuverlässig?"), nicht dem Ranking.',
     ],
@@ -227,6 +230,7 @@ export function buildLogbook(config: ScoringConfig, result: ScoringResult | null
       'Modul-2-Score = gewichtetes Mittel der Perzentilränge. Beispiel: Liegt ein Unternehmen beim Umsatzanteil Marktneuheiten auf Rang 80 (Gewicht 22 %) und bei allen übrigen Kennzahlen auf Rang 50, liegt der Score näher an 50 als an 80 — die Gewichte bestimmen, wie stark jede Kennzahl zieht (Gewichte und ihre Begründung s. Abschnitt 4).',
       'Fehlende Indikatoren werden ausgeschlossen; die Gewichte der vorhandenen Indikatoren werden anteilig hochgerechnet, bis sie wieder 100 % ergeben (coveredWeight). Beispiel: Fehlt der EBIT-Anteil Marktneuheiten, verteilt sich sein Gewicht auf die übrigen Kennzahlen — das Unternehmen wird für die fehlende Angabe nicht bestraft.',
       'Firmen ohne Größenklasse (Mitarbeitendenzahl fehlt/ungültig) erhalten keinen Modul-2-Score — es gäbe keine faire Vergleichsgruppe.',
+      'Entscheidung 2 (bestätigt von Anne, 2026-12-02): Jede Kennzahl wird als relativer Rang innerhalb der diesjährigen Teilnehmergruppe auf eine Skala von 0 bis 100 gebracht — unabhängig von der Teilnehmerzahl. Kennzahlen, bei denen niedrigere Werte besser sind (z. B. Anteil unveränderter Produkte), werden invertiert, sodass 100 immer „gut" bedeutet. Folge: Die Werte sind innerhalb eines Jahrgangs aussagekräftig, aber nicht über Jahre hinweg vergleichbar — ein Wert von 90 bedeutet nicht „90 Prozent eines Ziels", sondern „weit vorn im Feld".',
       'Nur Anzeige, ohne Score-Einfluss: Das M2-Radar im PDF fasst die 9 Indikatoren zu 5 Kategorien zusammen (Marktneuheiten: WIR_01+WIR_02 · Innovative Verbesserungen: WIR_03+WIR_04 · Sortimentsneuheiten: WIR_05+WIR_06 · Unveränderte Produkte: WIR_07+WIR_08 · Patente: PATENTE). Kategorie-Wert = gewichteter Mittelwert der Indikator-Perzentile je Kategorie (Gewichte normiert auf die Kategorie-Summe; Gewichte und ihre Begründung s. Abschnitt 4).',
       'Nur Anzeige, ohne Score-Einfluss: Benchmarks (Ø Gesamtindex der Klasse als TOP-100-Proxy, Ø der 10 besten Firmen der Klasse als TOP-10-Ø je Modul) werden ausschließlich innerhalb der Größenklasse aus der bewerteten Menge berechnet und dienen im PDF/Bericht nur als Vergleichsgröße.',
     ],
@@ -264,6 +268,7 @@ export function buildLogbook(config: ScoringConfig, result: ScoringResult | null
     paragraphs: [
       `Folgende Variablen gehen NICHT in die Scores ein: ${CONTEXT_VARS.length} Kontextfragen (bewusst außerhalb der ${M1_ITEMS.length} score-relevanten M1-Items) und ${KANN_VARS.length} Kann-Felder.`,
       'Zusätzlich können Spalten aus den CSV-Exporten unverändert bleiben, wenn sie keinem new_name im Mapping zugeordnet sind (z. B. System- und Metadaten von LimeSurvey). Diese werden vollständig ignoriert.',
+      'Hinweis zur Zählweise: Dieses Logbuch zählt Variablen (Spalten im Datensatz), nicht Fragen. Eine Fragebogen-Frage kann mehrere Variablen erzeugen (z. B. Matrixfragen mit Teilitems) — die Variablenzahl kann daher von den im Bericht genannten Fragenzahlen abweichen.',
     ],
     table: {
       head: ['Variable', 'Kategorie', 'Behandlung'],
@@ -285,6 +290,7 @@ export function buildLogbook(config: ScoringConfig, result: ScoringResult | null
     bullets: [
       'P1: Umsatz- und EBIT-Anteile müssen je Block 100 % ergeben (± 1 % Toleranz).',
       'P2: Negative oder > 100 %-Werte werden markiert, NICHT gelöscht.',
+      'P2 erfüllt Entscheidung 4a (Anne, 2026-12-02): Unrealistische Werte werden bewusst nur markiert, nicht gekappt — die Rohdaten bleiben unverändert, die Entscheidung liegt im manuellen Review.',
       'P3: Einführungsjahr der Top-Innovation (STR_22) darf max. 1 Jahr in der Zukunft liegen.',
       'P4: Modulübergreifend: M3 = 100 bei Umsatzanteil Marktneuheiten < 5 % ist inkonsistent.',
       'P5: Fehlende Werte — fünf Zustände (valid, not_applicable, actual_zero, missing, invalid), keine Imputation.',
@@ -320,6 +326,7 @@ export function buildLogbook(config: ScoringConfig, result: ScoringResult | null
         ['kann_feld_bonus_cutoff', config.kannFeldCutoff === null ? 'offen' : String(config.kannFeldCutoff), KANN_FELD.meta.status, KANN_FELD.meta.note],
         ['robustheitsschwellen', `robust ≤ ${config.robustness.robustMaxPlaces}, beobachten ≤ ${config.robustness.watchMaxPlaces}`, config.robustness.meta.status, config.robustness.meta.note],
         ['M3-Score-Basis', 'KI-Innovationsscore (LLM-Jury, ×20 → 0–100)', 'umgesetzt', 'Modul 3 wird aus der KI-Bewertung der „Wirkung der Innovation" befüllt; vor dem LLM-Lauf bleibt es leer (Gewichts-Umverteilung über M1+M2).'],
+        ['Patente-Gewicht (Modul 2)', '5 %', 'umgesetzt', 'Entscheidung 1a (Anne, 2026-12-02): Patente bleiben bei 5 %; Aussagekraft branchenabhängig, Aggregation Ø 2023–2025.'],
       ],
     },
   });

@@ -12,7 +12,7 @@
 // Status-Typ und Kennzeichnung
 // ---------------------------------------------------------------------------
 
-export type ParamStatus = 'beschlossen' | 'arbeitsvorschlag' | 'offen';
+export type ParamStatus = 'beschlossen' | 'arbeitsvorschlag' | 'umgesetzt' | 'offen';
 
 export interface ParamMeta {
   status: ParamStatus;
@@ -90,7 +90,7 @@ export const M2_INDICATORS: M2IndicatorConfig[] = [
   { key: 'WIR_06', label: 'EBIT-Anteil Sortimentsneuheiten', weight: 0.08, inverse: false, meta: { status: 'arbeitsvorschlag', note: 'Arbeitsvorschlag §5' } },
   { key: 'WIR_07', label: 'Umsatzanteil unveränderte Produkte', weight: 0.05, inverse: true, meta: { status: 'arbeitsvorschlag', note: 'inverse Bewertung' } },
   { key: 'WIR_08', label: 'EBIT-Anteil unveränderte Produkte', weight: 0.05, inverse: true, meta: { status: 'arbeitsvorschlag', note: 'inverse Bewertung' } },
-  { key: 'PATENTE', label: 'Patente (Ø 2023–2025)', weight: 0.05, inverse: false, meta: { status: 'arbeitsvorschlag', note: 'Aussagekraft branchenabhängig; Aggregation Ø 2023–2025 (Nutzer-Entscheidung)' } },
+  { key: 'PATENTE', label: 'Patente (Ø 2023–2025)', weight: 0.05, inverse: false, meta: { status: 'umgesetzt', note: 'Entscheidung 1a (Anne, 2026-12-02): Patente bleiben bei 5 %; Aussagekraft branchenabhängig; Aggregation Ø 2023–2025' } },
 ];
 
 // ---------------------------------------------------------------------------
